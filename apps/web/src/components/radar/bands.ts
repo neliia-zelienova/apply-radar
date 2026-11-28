@@ -7,9 +7,3 @@ export const STATUS_BAND: Record<ApplicationStatus, [number, number]> = {
   [ApplicationStatus.PENDING]: [0.66, 0.84],
   [ApplicationStatus.REJECTED]: [0.92, 0.97],
 };
-
-/** The next stage, closer to the center (none after an offer or a rejection). */
-export const NEXT_STATUS: Partial<Record<ApplicationStatus, ApplicationStatus>> = {
-  [ApplicationStatus.PENDING]: ApplicationStatus.INTERVIEW,
-  [ApplicationStatus.INTERVIEW]: ApplicationStatus.OFFERED,
-};

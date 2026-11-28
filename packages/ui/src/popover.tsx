@@ -14,6 +14,8 @@ import classNames from "classnames";
 
 export const Popover = PopoverPrimitive.Root;
 export const PopoverTrigger = PopoverPrimitive.Trigger;
+/** Positions the content without being a trigger (e.g. a point on a chart). */
+export const PopoverAnchor = PopoverPrimitive.Anchor;
 
 export interface PopoverContentProps
   extends React.ComponentPropsWithoutRef<typeof PopoverPrimitive.Content> {

@@ -1,5 +1,5 @@
 import { ApplicationStatus, getStatusLabel } from "@apply-radar/shared";
-import { STATUS_ICON } from "./status-style";
+import { STATUS_ICON } from "@apply-radar/ui";
 
 /** The extension's animated status icon, without its tooltip (for demos). */
 export const StatusIcon = ({ status }: { status: ApplicationStatus }) => (

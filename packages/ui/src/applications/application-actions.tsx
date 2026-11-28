@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { ArrowUpRight, ExternalLink, Pencil, RotateCcw, Star, X } from "lucide-react";
 import { ApplicationStatus, getStatusLabel, type Application } from "@apply-radar/shared";
-import { ApplicationForm, Button, buttonClasses } from "@apply-radar/ui";
-import { NEXT_STATUS } from "../radar/bands";
+import { Button, buttonClasses } from "../button";
+import { ApplicationForm } from "./application-form";
+import { NEXT_STATUS } from "./status-style";
 import type { UpdateApplication } from "./interviews";
 
 /**
