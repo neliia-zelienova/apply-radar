@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation } from "react-router";
 import { AppHeader, buttonClasses } from "@apply-radar/ui";
 import { useSessionContext } from "../session-context";
 import { BrandLink } from "./brand-link";
+import { GetExtensionButton } from "./get-extension-button";
 import { ThemeToggle } from "./theme-toggle";
 
 const NAV = [
@@ -56,6 +57,7 @@ export const SiteHeader = () => (
     right={
       <div className="flex items-center gap-2">
         <Nav className="hidden items-center gap-1 md:flex" />
+        <GetExtensionButton />
         <ThemeToggle />
         <span className="hidden md:inline-flex">
           <SessionLink />

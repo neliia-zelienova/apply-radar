@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Archive,
   ArchiveRestore,
@@ -33,17 +33,23 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+} from "../alert-dialog";
+import {
   Button,
+} from "../button";
+import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuRoot,
   DropdownMenuTrigger,
+} from "../dropdown-menu";
+import {
   SelectContent,
   SelectItem,
   SelectRoot,
   SelectTrigger,
-} from "@apply-radar/ui";
-import { BLIP_DOT, STATUS_PILL } from "../radar/status-style";
+} from "../select";
+import { BLIP_DOT, STATUS_PILL } from "./status-style";
 import { ApplicationActions, EditApplicationDialog } from "./application-actions";
 import {
   formatFullDate,
@@ -53,6 +59,7 @@ import {
   type UpdateApplication,
 } from "./interviews";
 import { useInterviewEditor } from "./use-interview-editor";
+import { useRadarEffects } from "../context/radar-effects-context";
 
 /* ---------- Sort menu (in the toolbar) ---------- */
 
@@ -85,7 +92,7 @@ export const SortMenu = ({
     >
       <SelectTrigger
         aria-label="Sort applications"
-        className="h-10 shrink-0 cursor-pointer gap-2 self-start rounded-full lg:self-auto border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 text-sm font-medium text-gray-700 shadow-sm hover:border-teal-500/40 focus-visible:ring-4 focus-visible:ring-teal-500/20 dark:text-slate-200"
+        className="h-10 shrink-0 cursor-pointer gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 text-sm font-medium text-gray-700 shadow-sm hover:border-teal-500/40 focus-visible:ring-4 focus-visible:ring-teal-500/20 dark:text-slate-200"
       >
         <span className="text-gray-400 dark:text-slate-500">Sort:</span>
         {current?.label ?? "Custom"}
@@ -287,18 +294,32 @@ const Row = ({
   onUpdate,
   onArchive,
   onDelete,
+  focusNonce,
+  onFocused,
+  onToggle,
 }: {
   app: Application;
   now: number;
   onUpdate: UpdateApplication;
   onArchive: (id: string, archived: boolean) => void;
   onDelete: (id: string) => void;
+  /** Set when this row was asked for (e.g. from the radar); a new value asks again. */
+  focusNonce?: number;
+  onFocused?: () => void;
+  /** The details were opened or closed by hand. */
+  onToggle?: (open: boolean) => void;
 }) => {
   const [open, setOpen] = useState(false);
+  const [highlight, setHighlight] = useState(false);
+  const rowRef = useRef<HTMLLIElement>(null);
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const interviews = useInterviewEditor(app, onUpdate);
   const panelId = `app-panel-${app.id}`;
+  const toggle = () => {
+    setOpen(!open);
+    onToggle?.(!open);
+  };
 
   // Choosing Interview also offers to add the interview, like the extension.
   const changeStatus = (status: ApplicationStatus) => {
@@ -307,25 +328,54 @@ const Row = ({
     if (status === ApplicationStatus.INTERVIEW) interviews.addInterview();
   };
 
+  // Asked for: open, bring into view and flash briefly. Scrolls once the
+  // details are on screen, so the whole opened row is taken into account.
+  const scrollPending = useRef(false);
+  useEffect(() => {
+    if (focusNonce === undefined) return;
+    scrollPending.current = true;
+    setOpen(true);
+    setHighlight(true);
+    onFocused?.();
+    // onFocused changes every render; only a new request should run this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusNonce]);
+  useEffect(() => {
+    if (!open || !scrollPending.current) return;
+    scrollPending.current = false;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // Lands under anything fixed at the top (scroll-margin-top on the row).
+    rowRef.current?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+    rowRef.current?.querySelector<HTMLElement>("[aria-controls]")?.focus({ preventScroll: true });
+  }, [open, focusNonce]);
+  useEffect(() => {
+    if (!highlight) return;
+    const timer = window.setTimeout(() => setHighlight(false), 1600);
+    return () => window.clearTimeout(timer);
+  }, [highlight]);
+
   const sortedInterviews = [...(app.interviews ?? [])].sort((a, b) =>
     b.scheduledAt.localeCompare(a.scheduledAt),
   );
 
   return (
     <li
-      className={`group rounded-2xl border transition-[border-color,box-shadow] ${
+      ref={rowRef}
+      className={`group scroll-mb-6 scroll-mt-[calc(var(--sticky-top,0px)+16px)] rounded-2xl border transition-[border-color,box-shadow] duration-500 ${
+        highlight ? "ring-4 ring-teal-500/30 dark:ring-teal-300/25" : ""
+      } ${
         open
           ? "border-teal-500/30 shadow-lg shadow-teal-900/5 dark:border-teal-400/25"
           : "border-[var(--border-subtle)] hover:border-teal-500/25 hover:shadow-md hover:shadow-slate-900/5"
       } ${app.archived ? "opacity-70" : ""}`}
       style={{ background: "var(--surface-card)" }}
     >
-      {/* Phones: name | status | menu, then the next step on its own line. */}
+      {/* Narrow (phones, the extension): name | status | menu, then the next step on its own line. */}
       <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 gap-y-1.5 px-3 py-3 sm:px-4 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_8.5rem_6.5rem_8rem] md:gap-x-3">
         {/* Name: toggles the details */}
         <button
           type="button"
-          onClick={() => setOpen((v) => !v)}
+          onClick={toggle}
           aria-expanded={open}
           aria-controls={panelId}
           className="flex min-w-0 cursor-pointer items-center gap-3 rounded-xl text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-teal-500/25"
@@ -398,6 +448,8 @@ const Row = ({
               align="end"
               sideOffset={4}
               collisionPadding={8}
+              // Follows the row if the list is still sliding up over the overview.
+              updatePositionStrategy="always"
               className="flex min-w-44 flex-col gap-0.5 rounded-xl border border-black/10 bg-white p-1 text-sm shadow-lg dark:border-white/10 dark:bg-[#0f1829]"
             >
               {[
@@ -423,7 +475,7 @@ const Row = ({
           </DropdownMenuRoot>
           <button
             type="button"
-            onClick={() => setOpen((v) => !v)}
+            onClick={toggle}
             aria-expanded={open}
             aria-controls={panelId}
             aria-label={open ? "Hide details" : "Show details"}
@@ -514,13 +566,31 @@ const Row = ({
 
 /* ---------- List ---------- */
 
-/** The dashboard's list: one card per application, details open in place. */
-export const DashboardList = ({
+/** The applications list (web dashboard and extension): one card per application, details open in place. */
+/** Column labels over the rows (wide layout only), e.g. in a fixed header above a scrolling list. */
+export const ApplicationListColumns = ({ className = "" }: { className?: string }) => (
+  <div
+    aria-hidden
+    className={`hidden grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_8.5rem_6.5rem_8rem] gap-x-3 px-4 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-gray-400 md:grid dark:text-slate-500 ${className}`}
+  >
+    <span className="pl-[22px]">Application</span>
+    <span>Next step</span>
+    <span>Status</span>
+    <span>Applied</span>
+    <span />
+  </div>
+);
+
+export const ApplicationList = ({
   applications,
   onUpdate,
   onArchive,
   onDelete,
   emptyMessage,
+  focus,
+  onFocused,
+  onRowToggle,
+  columns = true,
 }: {
   /** Already searched, filtered and sorted. */
   applications: Application[];
@@ -528,9 +598,19 @@ export const DashboardList = ({
   onArchive: (id: string, archived: boolean) => void;
   onDelete: (id: string) => void;
   emptyMessage: { title: string; hint: string };
+  /** A row to open and scroll to; `nonce` changes for every request. */
+  focus?: { id: string; nonce: number } | null;
+  /** The requested row handled it (so it doesn't repeat when the row remounts). */
+  onFocused?: () => void;
+  /** A row's details were opened or closed by hand. */
+  onRowToggle?: (id: string, open: boolean) => void;
+  /** Column labels above the rows; false when the page shows ApplicationListColumns elsewhere. */
+  columns?: boolean;
 }) => {
   // Taken once per render; good enough for "is this interview still ahead".
   const now = Date.now();
+  // The sweep stands still when the user has turned radar effects off.
+  const { enabled: effects } = useRadarEffects();
 
   if (applications.length === 0) {
     return (
@@ -538,7 +618,7 @@ export const DashboardList = ({
         data-radar-avoid
         className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-teal-600/25 px-6 py-14 text-center dark:border-teal-300/20"
       >
-        <div className="scope relative h-16 w-16 rounded-full">
+        <div className={`scope relative h-16 w-16 rounded-full ${effects ? "" : "scope--still"}`}>
           <div className="scope-sweep absolute inset-0 rounded-full" />
         </div>
         <div className="font-semibold text-gray-900 dark:text-slate-100">{emptyMessage.title}</div>
@@ -548,17 +628,9 @@ export const DashboardList = ({
   }
 
   return (
-    <div data-radar-avoid className="flex flex-col gap-2">
-      <div
-        aria-hidden
-        className="hidden grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_8.5rem_6.5rem_8rem] gap-x-3 px-4 text-[11px] font-semibold uppercase tracking-[0.12em] text-gray-400 md:grid dark:text-slate-500"
-      >
-        <span className="pl-[22px]">Application</span>
-        <span>Next step</span>
-        <span>Status</span>
-        <span>Applied</span>
-        <span />
-      </div>
+    // text-left: the extension's page centers text by default.
+    <div data-radar-avoid className="flex flex-col gap-2 text-left">
+      {columns && <ApplicationListColumns />}
       <ul className="flex flex-col gap-2">
         {applications.map((app) => (
           <Row
@@ -568,6 +640,9 @@ export const DashboardList = ({
             onUpdate={onUpdate}
             onArchive={onArchive}
             onDelete={onDelete}
+            focusNonce={focus?.id === app.id ? focus.nonce : undefined}
+            onFocused={onFocused}
+            onToggle={onRowToggle && ((open) => onRowToggle(app.id, open))}
           />
         ))}
       </ul>

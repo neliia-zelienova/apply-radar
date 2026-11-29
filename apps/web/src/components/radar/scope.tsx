@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
 import type { ApplicationStatus } from "@apply-radar/shared";
-import { useRadarEffects } from "@apply-radar/ui";
+import { BLIP_DOT, GROUP_TEXT, useRadarEffects } from "@apply-radar/ui";
 import { polarToPercent } from "./geometry";
-import { BLIP_DOT, GROUP_TEXT } from "./status-style";
 
 /** One sweep, in seconds (keep in sync with `.scope-sweep` in styles.css). */
 const SWEEP_SECONDS = 6;
@@ -31,6 +30,8 @@ export interface ScopeBlip {
   large?: boolean;
   /** More than 1: a bubble with this number (blips too close to tell apart). */
   count?: number;
+  /** Faded, e.g. filtered out elsewhere on the page (still clickable). */
+  dim?: boolean;
 }
 
 /** A label around the rim, outside the scope (leave room for it around the scope). */
@@ -52,6 +53,7 @@ export const Scope = ({
   badge,
   blipSize = "md",
   className = "",
+  children,
 }: {
   blips: readonly ScopeBlip[];
   selectedId: string | null;
@@ -64,6 +66,8 @@ export const Scope = ({
   /** Hit area: md 36px (few blips), sm 28px (many), xs 24px (many on a small scope). */
   blipSize?: "xs" | "sm" | "md";
   className?: string;
+  /** Extra layers positioned over the scope (in percent), e.g. a popover anchor. */
+  children?: ReactNode;
 }) => {
   const { enabled: effects } = useRadarEffects();
 
@@ -123,9 +127,10 @@ export const Scope = ({
             onClick={() => onSelect(isSelected ? null : blip.id)}
             aria-pressed={isSelected}
             aria-label={blip.ariaLabel}
-            className={`scope-blip group absolute flex -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full transition-[left,top] duration-700 ease-out hover:z-10 focus:outline-none focus-visible:z-10 focus-visible:ring-4 focus-visible:ring-teal-500/40 ${
+            data-blip-id={blip.id}
+            className={`scope-blip group absolute flex -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full transition-[left,top,opacity] duration-700 ease-out hover:z-10 focus:outline-none focus-visible:z-10 focus-visible:ring-4 focus-visible:ring-teal-500/40 ${
               { xs: "h-6 w-6", sm: "h-7 w-7", md: "h-9 w-9" }[blipSize]
-            } ${isSelected ? "z-10" : ""}`}
+            } ${isSelected ? "z-10" : ""} ${blip.dim && !isSelected ? "opacity-30 hover:opacity-100 focus-visible:opacity-100" : ""}`}
             style={{ left: `${left}%`, top: `${top}%` }}
           >
             {blip.ping && (
@@ -168,6 +173,7 @@ export const Scope = ({
       })}
 
       {badge && <div className="absolute -top-1 right-2 flex">{badge}</div>}
+      {children}
     </div>
   );
 };

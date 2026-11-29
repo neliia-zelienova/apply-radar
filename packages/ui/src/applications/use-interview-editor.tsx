@@ -10,9 +10,9 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  Button,
-  InterviewForm,
-} from "@apply-radar/ui";
+} from "../alert-dialog";
+import { Button } from "../button";
+import { InterviewForm } from "./interview-form";
 import type { UpdateApplication } from "./interviews";
 
 /**

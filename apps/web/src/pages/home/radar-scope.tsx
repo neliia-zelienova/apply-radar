@@ -5,11 +5,10 @@ import {
   ApplicationStatus,
   getStatusLabel,
 } from "@apply-radar/shared";
-import { Button } from "@apply-radar/ui";
+import { BLIP_DOT, Button, NEXT_STATUS, STATUS_PILL } from "@apply-radar/ui";
 import { DEMO_APPLICATIONS, type DemoApplication } from "./demo-data";
-import { NEXT_STATUS, STATUS_BAND } from "../../components/radar/bands";
+import { STATUS_BAND } from "../../components/radar/bands";
 import { Scope, type ScopeBlip } from "../../components/radar/scope";
-import { BLIP_DOT, STATUS_PILL } from "../../components/radar/status-style";
 import { StatusIcon } from "../../components/radar/status-icon";
 
 /** A demo application as a blip: its own angle, and a spot inside its ring band. */

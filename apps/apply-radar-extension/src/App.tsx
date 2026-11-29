@@ -5,7 +5,6 @@ import {
 } from "@apply-radar/shared";
 import {
   ApplicationsContext,
-  ApplicationsPanel,
   BannerAction,
   RadarBackground,
   RadarEffectsContext,
@@ -15,6 +14,7 @@ import {
 } from "@apply-radar/ui";
 import LoginPage from "./components/login/LoginPage";
 import "./App.css";
+import { ApplicationsView } from "./components/applications-view";
 import { Header } from "./components/header/header";
 import { AuthContext } from "./context/auth-context";
 import { useAuth } from "./hooks/use-auth";
@@ -28,7 +28,8 @@ function App() {
   const [search, setSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState("All");
   const [sortBy, setSortBy] = useState<ApplicationSortField>("date");
-  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
+  // Newest first, as on the web dashboard.
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
 
   const { theme, toggleTheme } = useTheme();
   const radarEffects = useRadarEffectsPreference();
@@ -130,7 +131,7 @@ function App() {
               {auth.authType ? (
                 <>
                   {(uploadBanner || store.error) && (
-                    <div className="relative z-10 -mt-3 mb-4 flex flex-col gap-2 px-3">
+                    <div className="relative z-10 -mt-3 flex flex-col gap-2 px-3">
                       {uploadBanner}
                       {store.error && (
                         <StatusBanner
@@ -151,7 +152,17 @@ function App() {
                       )}
                     </div>
                   )}
-                  <ApplicationsPanel style={{ marginTop: "-18px", padding: "0 12px 12px" }} />
+                  <ApplicationsView
+                    store={store}
+                    search={search}
+                    onSearch={setSearch}
+                    sortBy={sortBy}
+                    sortOrder={sortOrder}
+                    onSort={(by, order) => {
+                      setSortBy(by);
+                      setSortOrder(order);
+                    }}
+                  />
                 </>
               ) : (
                 <LoginPage />

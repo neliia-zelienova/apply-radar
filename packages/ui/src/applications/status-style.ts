@@ -21,7 +21,7 @@ export const STATUS_PILL: Record<ApplicationStatus, string> = {
   [ApplicationStatus.REJECTED]: "bg-red-500/12 text-red-700 ring-red-500/30 dark:text-red-300",
 };
 
-/** The extension's animated status icons (packages/ui styles.css). */
+/** The animated status icons (radar-* classes in styles.css). */
 export const STATUS_ICON: Record<ApplicationStatus, string> = {
   [ApplicationStatus.PENDING]: "radar-no-target",
   [ApplicationStatus.INTERVIEW]: "radar-weak-lock",
@@ -35,4 +35,10 @@ export const GROUP_TEXT: Record<ApplicationStatus, string> = {
   [ApplicationStatus.INTERVIEW]: "text-teal-950",
   [ApplicationStatus.OFFERED]: "text-emerald-950",
   [ApplicationStatus.REJECTED]: "text-white",
+};
+
+/** The next stage (none after an offer or a rejection). */
+export const NEXT_STATUS: Partial<Record<ApplicationStatus, ApplicationStatus>> = {
+  [ApplicationStatus.PENDING]: ApplicationStatus.INTERVIEW,
+  [ApplicationStatus.INTERVIEW]: ApplicationStatus.OFFERED,
 };

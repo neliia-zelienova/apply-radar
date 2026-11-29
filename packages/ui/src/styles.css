@@ -241,59 +241,70 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   opacity: 1;
 }
 
-/* Application list rows + their column headers. One line normally; when the
-   list itself is narrow (web on a phone), two lines:
-     name ·········· status ★ ⋮
-     date ⌄ ↗                                                      */
-.app-list {
-  container: app-list / inline-size;
+/* Radar scope: the round screen with rings and a rotating sweep (web radar,
+   the empty list). Stops when radar effects are off (.scope--still) and for
+   prefers-reduced-motion. */
+.scope {
+  background: radial-gradient(circle, #ffffff 0%, #f1fbf9 55%, #e3f4f1 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(13, 148, 136, 0.28),
+    0 30px 60px -30px rgba(13, 148, 136, 0.35);
 }
-.app-grid {
-  display: grid;
-  grid-template-columns: 1fr 140px 80px 36px 72px;
-  gap: 8px;
+.dark .scope {
+  background: radial-gradient(circle, #0d1a2e 0%, #0a1324 60%, #07101f 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(45, 212, 191, 0.25),
+    0 30px 70px -30px rgba(45, 212, 191, 0.25);
 }
-.app-cell-date {
-  text-align: center;
+
+/* Bright leading edge at 12 o'clock with a fading trail behind it; rotating
+   the element moves the edge clockwise. 6s per turn (SWEEP_SECONDS). */
+.scope-sweep {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg 270deg,
+    rgba(20, 184, 166, 0.04) 290deg,
+    rgba(20, 184, 166, 0.28) 357deg,
+    rgba(20, 184, 166, 0.55) 360deg
+  );
+  animation: scope-rotate 6s linear infinite;
 }
-/* Name/position lines size to their text; cap them so long names end in "…"
-   instead of running under the status pill. */
-.app-cell-name > * {
-  max-width: 100%;
+.dark .scope-sweep {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg 270deg,
+    rgba(45, 212, 191, 0.04) 290deg,
+    rgba(45, 212, 191, 0.3) 357deg,
+    rgba(45, 212, 191, 0.6) 360deg
+  );
 }
-.app-cell-actions {
-  display: flex;
-}
-/* Sort button: only where the column headers are hidden (narrow list). */
-.app-sort-button {
-  display: none;
-}
-@container app-list (max-width: 479px) {
-  .app-grid {
-    grid-template-columns: auto auto 1fr auto auto auto;
-    grid-template-areas:
-      "name name name status fav more"
-      "date expand link . . .";
-    column-gap: 6px;
-    row-gap: 4px;
+
+@keyframes scope-rotate {
+  to {
+    transform: rotate(360deg);
   }
-  /* Its buttons become grid items so ⋮ can go up to the first line. */
-  .app-cell-actions {
-    display: contents;
+}
+
+.scope--still .scope-sweep {
+  animation: none;
+  opacity: 0;
+}
+
+/* Cards (e.g. an opened application) slide in. */
+.scope-card {
+  animation: scope-card-rise 0.28s ease-out;
+}
+@keyframes scope-card-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
   }
-  .app-cell-name { grid-area: name; }
-  .app-cell-status { grid-area: status; }
-  .app-cell-more { grid-area: more; }
-  .app-cell-date { grid-area: date; text-align: left; }
-  .app-cell-fav { grid-area: fav; }
-  .app-cell-expand { grid-area: expand; }
-  .app-cell-link { grid-area: link; justify-self: start; }
-  /* Column headers don't match two-line cards; sorting moves to a button. */
-  .app-grid--header {
-    display: none;
-  }
-  .app-sort-button {
-    display: flex;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scope-sweep,
+  .scope-card {
+    animation: none;
   }
 }
 

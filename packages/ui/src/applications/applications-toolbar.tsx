@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { Archive, Search } from "lucide-react";
 import { APPLICATION_STATUSES, getStatusLabel, type ApplicationStatus } from "@apply-radar/shared";
-import { BLIP_DOT, STATUS_PILL } from "../radar/status-style";
+import { BLIP_DOT, STATUS_PILL } from "./status-style";
 
-/** Search, status chips (counts that double as filters) and view-specific controls, above the list and the radar. */
+/** Search, status chips (counts that double as filters) and the sort menu, above the list. */
 export const ApplicationsToolbar = ({
   search,
   onSearch,
@@ -23,8 +23,10 @@ export const ApplicationsToolbar = ({
   /** Right side, e.g. the sort menu. */
   children?: ReactNode;
 }) => (
-  <div data-radar-avoid className="flex flex-col gap-3 lg:flex-row lg:items-center">
-    <label className="relative w-full lg:max-w-xs">
+  // Narrow (phones, the extension): search and sort on one line, the chips below.
+  // Wide: search | chips | sort.
+  <div data-radar-avoid className="flex flex-wrap items-center gap-3 lg:flex-nowrap">
+    <label className="relative order-1 min-w-0 flex-1 lg:w-80 lg:flex-none">
       <span className="sr-only">Search applications</span>
       <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400 dark:text-slate-500" />
       <input
@@ -36,7 +38,12 @@ export const ApplicationsToolbar = ({
       />
     </label>
 
-    <div className="flex flex-1 flex-wrap items-center gap-2" role="group" aria-label="Show statuses">
+    <div
+      // Phones: one line that scrolls sideways (keeps a fixed toolbar short).
+      className="order-3 -mx-1 flex basis-full items-center gap-2 overflow-x-auto px-1 py-0.5 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible lg:order-2 lg:flex-1 lg:basis-auto"
+      role="group"
+      aria-label="Show statuses"
+    >
       {APPLICATION_STATUSES.map((status) => {
         const off = hidden.has(status);
         return (
@@ -45,7 +52,7 @@ export const ApplicationsToolbar = ({
             type="button"
             aria-pressed={!off}
             onClick={() => onToggleStatus(status)}
-            className={`inline-flex cursor-pointer items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 transition-opacity ${STATUS_PILL[status]} ${off ? "opacity-40 line-through" : ""}`}
+            className={`inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 transition-opacity ${STATUS_PILL[status]} ${off ? "opacity-40 line-through" : ""}`}
           >
             <span className={`h-2 w-2 rounded-full ${BLIP_DOT[status]}`} />
             {getStatusLabel(status)}
@@ -58,7 +65,7 @@ export const ApplicationsToolbar = ({
           type="button"
           aria-pressed={archived.shown}
           onClick={archived.onToggle}
-          className={`inline-flex cursor-pointer items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 transition-colors ${
+          className={`inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 transition-colors ${
             archived.shown
               ? "bg-slate-500/15 text-slate-800 ring-slate-500/30 dark:text-slate-200"
               : "text-slate-500 ring-black/10 hover:bg-black/[0.04] dark:text-slate-400 dark:ring-white/15 dark:hover:bg-white/[0.06]"
@@ -71,6 +78,6 @@ export const ApplicationsToolbar = ({
       )}
     </div>
 
-    {children}
+    {children && <div className="order-2 flex shrink-0 lg:order-3">{children}</div>}
   </div>
 );
