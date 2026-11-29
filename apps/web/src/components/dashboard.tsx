@@ -10,6 +10,7 @@ import {
   AppHeader,
   ApplicationForm,
   ApplicationList,
+  ApplicationListColumns,
   ApplicationsToolbar,
   BannerAction,
   Button,
@@ -231,8 +232,24 @@ export const Dashboard = ({
       return next;
     });
 
+  // A row to open once the overview has folded: by timer while it slides, or
+  // (reduced motion) once the folded top has been measured, below.
+  const focusTimer = useRef(0);
+  const pendingFocus = useRef<string | null>(null);
+  useEffect(() => () => window.clearTimeout(focusTimer.current), []);
+  // The row lands under --sticky-top, so it has to hold the folded height first.
+  useEffect(() => {
+    const id = pendingFocus.current;
+    if (!id) return;
+    pendingFocus.current = null;
+    setFocus({ id, nonce: Date.now() });
+  }, [topHeight]);
+
   // From the radar: make sure the list shows it (clear what hides it), then open it there.
   const pickFromRadar = (id: string | null) => {
+    // Only the latest pick may open its row.
+    window.clearTimeout(focusTimer.current);
+    pendingFocus.current = null;
     setRadarSelected(id);
     if (!id) return;
     const app = store.allApplications.find((a) => a.id === id);
@@ -244,8 +261,9 @@ export const Dashboard = ({
     // Fold the overview first, then go to the row once the list has moved up
     // (scrolling while it moves would miss the row).
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (collapsed || reduceMotion) go();
-    else window.setTimeout(go, OVERVIEW_SLIDE_MS + 40);
+    if (collapsed) go();
+    else if (reduceMotion) pendingFocus.current = id;
+    else focusTimer.current = window.setTimeout(go, OVERVIEW_SLIDE_MS + 40);
     toggleCollapsed(true);
   };
 
@@ -268,7 +286,10 @@ export const Dashboard = ({
       ? { title: "No applications yet", hint: "Add one with the buttons above, or from the extension." }
       : needle
         ? { title: `No results for “${search.trim()}”`, hint: "Try another company name." }
-        : { title: "Nothing to show", hint: "Every status is switched off above." };
+        : // Only archived ones left, and they're hidden: no status chip would help.
+          !showArchived && store.allApplications.every((a) => a.archived)
+          ? { title: "Everything is archived", hint: "Show archived applications with the Archived chip above." }
+          : { title: "Nothing to show", hint: "Every status is switched off above." };
 
   return (
     <>
@@ -388,6 +409,8 @@ export const Dashboard = ({
                 }}
               />
             </ApplicationsToolbar>
+                {/* Column labels stay with the toolbar, over the scrolling rows. */}
+                {listed.length > 0 && <ApplicationListColumns className="mt-4" />}
               </div>
             </>
           )}
@@ -425,8 +448,10 @@ export const Dashboard = ({
           // leaves the page scrolled past the offset (so it stays folded), and no
           // more: extra room would let the list scroll up under the fixed top.
           // From the folded parts' sizes, which hold still while it folds.
+          // pt-3: just past the offset, the first row still clears the fade edge.
           <div
             data-radar-avoid
+            className="pt-3"
             style={{
               minHeight: foldedTopHeight
                 ? `calc(100vh - ${foldedTopHeight}px - 1.5rem + ${COLLAPSE_OFFSET + 2}px)`
@@ -441,6 +466,7 @@ export const Dashboard = ({
               }
               onDelete={(id) => void store.deleteApplication(id)}
               emptyMessage={emptyMessage}
+              columns={false}
               focus={focus}
               onFocused={() => setFocus(null)}
               // The radar lights the row it opened, until another row opens or that one closes.

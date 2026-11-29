@@ -190,8 +190,11 @@ export const RadarWidget = ({
         selectedId={litKey}
         onSelect={(key) => {
           if (key === null) {
-            // The lit blip again: close the group, or clear the selection.
+            // The lit blip again: close the open group; a group lit for the app
+            // picked from it lists its apps; a single blip clears the selection.
+            const litGroup = groups.find((g) => g.key === litKey);
             if (openGroup) setOpenGroupKey(null);
+            else if (litGroup && litGroup.ids.length > 1) setOpenGroupKey(litGroup.key);
             else onPick(null);
             return;
           }

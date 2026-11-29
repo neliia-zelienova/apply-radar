@@ -321,16 +321,16 @@ export const OverviewMini = ({
         ))}
       </dl>
       {/* Upcoming interviews (from md up; phones keep the strip short). */}
-      <div className="hidden w-56 shrink-0 items-center gap-2.5 self-stretch rounded-lg bg-teal-500/[0.08] px-3 py-1.5 text-left text-teal-900 md:flex xl:w-64 dark:text-teal-100">
+      <div className="hidden w-56 shrink-0 items-center gap-2 px-1 text-left text-teal-900 md:flex xl:w-64 dark:text-teal-100">
         <CalendarClock className="h-4 w-4 shrink-0" />
-        <div className="min-w-0">
-          <div className="text-sm font-semibold">
+        <div className="min-w-0 leading-tight">
+          <div className="text-xs font-semibold">
             {upcoming.length
               ? `${upcoming.length} upcoming interview${upcoming.length === 1 ? "" : "s"}`
               : "No interviews coming up"}
           </div>
           {upcoming[0] && (
-            <div className="truncate text-xs opacity-80">
+            <div className="mt-0.5 truncate text-[11px] opacity-80">
               Next: {upcoming[0].app.name} · {formatWhen(upcoming[0].interview.scheduledAt)}
             </div>
           )}

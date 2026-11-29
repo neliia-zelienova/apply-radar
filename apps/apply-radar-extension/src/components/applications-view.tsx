@@ -62,7 +62,10 @@ export const ApplicationsView = ({
       ? { title: "No applications yet", hint: "Add one with the buttons above." }
       : needle
         ? { title: `No results for “${search.trim()}”`, hint: "Try another company name." }
-        : { title: "Nothing to show", hint: "Every status is switched off above." };
+        : // Only archived ones left, and they're hidden: no status chip would help.
+          !showArchived && store.allApplications.every((a) => a.archived)
+          ? { title: "Everything is archived", hint: "Show archived applications with the Archived chip above." }
+          : { title: "Nothing to show", hint: "Every status is switched off above." };
 
   if (store.isLoading && store.allApplications.length === 0) {
     return (

@@ -59,6 +59,7 @@ import {
   type UpdateApplication,
 } from "./interviews";
 import { useInterviewEditor } from "./use-interview-editor";
+import { useRadarEffects } from "../context/radar-effects-context";
 
 /* ---------- Sort menu (in the toolbar) ---------- */
 
@@ -566,6 +567,20 @@ const Row = ({
 /* ---------- List ---------- */
 
 /** The applications list (web dashboard and extension): one card per application, details open in place. */
+/** Column labels over the rows (wide layout only), e.g. in a fixed header above a scrolling list. */
+export const ApplicationListColumns = ({ className = "" }: { className?: string }) => (
+  <div
+    aria-hidden
+    className={`hidden grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_8.5rem_6.5rem_8rem] gap-x-3 px-4 text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-gray-400 md:grid dark:text-slate-500 ${className}`}
+  >
+    <span className="pl-[22px]">Application</span>
+    <span>Next step</span>
+    <span>Status</span>
+    <span>Applied</span>
+    <span />
+  </div>
+);
+
 export const ApplicationList = ({
   applications,
   onUpdate,
@@ -575,6 +590,7 @@ export const ApplicationList = ({
   focus,
   onFocused,
   onRowToggle,
+  columns = true,
 }: {
   /** Already searched, filtered and sorted. */
   applications: Application[];
@@ -588,9 +604,13 @@ export const ApplicationList = ({
   onFocused?: () => void;
   /** A row's details were opened or closed by hand. */
   onRowToggle?: (id: string, open: boolean) => void;
+  /** Column labels above the rows; false when the page shows ApplicationListColumns elsewhere. */
+  columns?: boolean;
 }) => {
   // Taken once per render; good enough for "is this interview still ahead".
   const now = Date.now();
+  // The sweep stands still when the user has turned radar effects off.
+  const { enabled: effects } = useRadarEffects();
 
   if (applications.length === 0) {
     return (
@@ -598,7 +618,7 @@ export const ApplicationList = ({
         data-radar-avoid
         className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-teal-600/25 px-6 py-14 text-center dark:border-teal-300/20"
       >
-        <div className="scope relative h-16 w-16 rounded-full">
+        <div className={`scope relative h-16 w-16 rounded-full ${effects ? "" : "scope--still"}`}>
           <div className="scope-sweep absolute inset-0 rounded-full" />
         </div>
         <div className="font-semibold text-gray-900 dark:text-slate-100">{emptyMessage.title}</div>
@@ -610,16 +630,7 @@ export const ApplicationList = ({
   return (
     // text-left: the extension's page centers text by default.
     <div data-radar-avoid className="flex flex-col gap-2 text-left">
-      <div
-        aria-hidden
-        className="hidden grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_8.5rem_6.5rem_8rem] gap-x-3 px-4 text-[11px] font-semibold uppercase tracking-[0.12em] text-gray-400 md:grid dark:text-slate-500"
-      >
-        <span className="pl-[22px]">Application</span>
-        <span>Next step</span>
-        <span>Status</span>
-        <span>Applied</span>
-        <span />
-      </div>
+      {columns && <ApplicationListColumns />}
       <ul className="flex flex-col gap-2">
         {applications.map((app) => (
           <Row
