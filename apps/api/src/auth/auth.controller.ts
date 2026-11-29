@@ -28,8 +28,8 @@ export class AuthController {
   async refresh(@Req() req: Request, @Res() res: Response) {
     const result = await this.authService.refresh(req);
 
-    if ((result as any).refresh_cookie) {
-      res.setHeader('Set-Cookie', (result as any).refresh_cookie);
+    if (result.refresh_cookie) {
+      res.setHeader('Set-Cookie', result.refresh_cookie);
     }
 
     return res.json({ access_token: result.access_token });

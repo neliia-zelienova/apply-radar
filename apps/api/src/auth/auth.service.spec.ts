@@ -13,8 +13,14 @@ describe('AuthService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
-        { provide: JwtService, useValue: { sign: jest.fn(), verifyAsync: jest.fn() } },
-        { provide: UsersService, useValue: { createUser: jest.fn(), findUserByOauthId: jest.fn() } },
+        {
+          provide: JwtService,
+          useValue: { sign: jest.fn(), verifyAsync: jest.fn() },
+        },
+        {
+          provide: UsersService,
+          useValue: { createUser: jest.fn(), findUserByOauthId: jest.fn() },
+        },
         {
           provide: ConfigService,
           useValue: {

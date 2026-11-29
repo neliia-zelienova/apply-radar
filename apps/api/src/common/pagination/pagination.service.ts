@@ -5,19 +5,22 @@ import {
   PaginationMetaDto,
 } from '../dto/pagination-result.dto';
 
+// `args: any` so any Prisma delegate fits (each model has its own args type);
+// rows come back as unknown until `transform` (or the caller's T) types them.
 type PrismaModelDelegate = {
-  findMany: (args: any) => Promise<any[]>;
+  findMany: (args: any) => Promise<unknown[]>;
   count: (args: any) => Promise<number>;
 };
 
 type SortableField = string;
 type SearchableFields = string[];
+type QueryArgs = Record<string, unknown>;
 
 export interface PaginationOptions<T> {
   model: PrismaModelDelegate;
-  where?: any;
-  include?: any;
-  select?: any;
+  where?: QueryArgs;
+  include?: QueryArgs;
+  select?: QueryArgs;
   searchFields?: SearchableFields; // Fields to search in (e.g., ['name', 'title'])
   defaultSortBy?: SortableField;
   defaultSortOrder?: 'asc' | 'desc';
@@ -26,9 +29,9 @@ export interface PaginationOptions<T> {
 
 export interface NestedPaginationOptions<T> {
   nestedModel: PrismaModelDelegate;
-  nestedWhere?: any;
-  nestedInclude?: any;
-  nestedSelect?: any;
+  nestedWhere?: QueryArgs;
+  nestedInclude?: QueryArgs;
+  nestedSelect?: QueryArgs;
   nestedPath: string; // Path to the nested model (e.g., 'application')
   searchFields?: SearchableFields;
   defaultSortBy?: SortableField;
@@ -96,7 +99,7 @@ export class PaginationService {
     ]);
 
     // Transform data if transform function is provided
-    const transformedData = transform ? data.map(transform) : data;
+    const transformedData = transform ? data.map(transform) : (data as T[]);
 
     // Calculate pagination metadata
     const totalPages = Math.ceil(total / limit);
@@ -181,7 +184,7 @@ export class PaginationService {
     ]);
 
     // Transform data if transform function is provided
-    const transformedData = transform ? data.map(transform) : data;
+    const transformedData = transform ? data.map(transform) : (data as T[]);
 
     // Calculate pagination metadata
     const totalPages = Math.ceil(total / limit);
@@ -203,7 +206,9 @@ export class PaginationService {
   private buildOrderBy(
     sortBy: string,
     sortOrder: 'asc' | 'desc',
-  ): Record<string, 'asc' | 'desc'> | Record<string, Record<string, 'asc' | 'desc'>> {
+  ):
+    | Record<string, 'asc' | 'desc'>
+    | Record<string, Record<string, 'asc' | 'desc'>> {
     // Handle nested sorting (e.g., 'application.createdAt')
     if (sortBy.includes('.')) {
       const [parent, field] = sortBy.split('.');
