@@ -176,7 +176,7 @@ export const HomePage = () => {
           <h1 className="mt-5 text-4xl font-bold tracking-tight text-gray-900 sm:text-5xl lg:text-6xl dark:text-slate-50">
             Every application.{" "}
             <span className="bg-gradient-to-r from-teal-600 to-emerald-500 bg-clip-text text-transparent dark:from-teal-300 dark:to-emerald-300">
-              Always on radar.
+              Always on the radar
             </span>
           </h1>
           <p className="mx-auto mt-5 max-w-xl text-lg text-gray-600 lg:mx-0 dark:text-slate-300">

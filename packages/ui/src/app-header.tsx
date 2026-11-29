@@ -84,7 +84,7 @@ export const AppHeader = ({
                     fontFamily: "Roboto, sans-serif",
                   }}
                 >
-                  Every application. Always on radar.
+                  Every application. Always on the radar
                 </div>
               </div>
             </div>,
