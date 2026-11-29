@@ -33,7 +33,14 @@ const messageOf = (error: unknown) =>
  * and fills gaps; otherwise the page's own job data (schema.org) and title are used.
  * Also picks up pages sent from the context menu (via chrome.storage.session).
  */
-export const usePageImport = ({ authType }: { authType: "google" | "local" | null }) => {
+export const usePageImport = ({
+  authType,
+  blocked = false,
+}: {
+  authType: "google" | "local" | null;
+  /** Another flow's card is open: context-menu pages wait until it closes. */
+  blocked?: boolean;
+}) => {
   const [state, setState] = useState<PageImportState>({ status: "idle" });
 
   const fill = useCallback(
@@ -64,7 +71,7 @@ export const usePageImport = ({ authType }: { authType: "google" | "local" | nul
 
   // Pages sent from the context menu by the background worker.
   useEffect(() => {
-    if (!authType || busy) return; // picked up after sign-in / when the form closes
+    if (!authType || busy || blocked) return; // picked up after sign-in / when the form closes
     const take = async () => {
       const stored = await chrome.storage.session.get(PENDING_IMPORT_KEY);
       const pending = stored[PENDING_IMPORT_KEY] as PendingImport | undefined;
@@ -82,10 +89,11 @@ export const usePageImport = ({ authType }: { authType: "google" | "local" | nul
     };
     chrome.storage.onChanged.addListener(onChanged);
     return () => chrome.storage.onChanged.removeListener(onChanged);
-  }, [authType, busy, fill]);
+  }, [authType, busy, blocked, fill]);
 
   return {
     state,
+    busy,
     importFromActiveTab,
     reset: useCallback(() => setState({ status: "idle" }), []),
   };

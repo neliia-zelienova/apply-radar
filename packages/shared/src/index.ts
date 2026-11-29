@@ -80,6 +80,34 @@ export {
   type WorkMode,
 } from "./job-posting/job-posting";
 export {
+  captureMessageSnapshot,
+  MESSAGE_TEXT_LIMIT,
+  type MessageSnapshot,
+} from "./status-update/message-snapshot";
+export {
+  STATUS_FOR_KIND,
+  UPDATE_KINDS,
+  detectUpdateByRules,
+  toDetectedUpdate,
+  type DetectedInterview,
+  type DetectedUpdate,
+  type UpdateKind,
+} from "./status-update/detect";
+export {
+  MATCH_THRESHOLD,
+  matchApplications,
+  normalizeCompany,
+  type ApplicationMatch,
+  type MatchSignals,
+} from "./status-update/match";
+export {
+  localDateTimeToIso,
+  readStatusUpdate,
+  type DetectStatus,
+  type DetectStatusInput,
+  type StatusUpdateRead,
+} from "./status-update/read-update";
+export {
   importFromSnapshot,
   linkOnlyImport,
   type ApplicationDraft,

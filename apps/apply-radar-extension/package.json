@@ -9,7 +9,7 @@
     "local": "vite build --watch",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test:e2e": "node e2e/page-import.e2e.cjs"
+    "test:e2e": "node e2e/page-import.e2e.cjs && node e2e/status-update.e2e.cjs"
   },
   "dependencies": {
     "@apply-radar/shared": "workspace:*",

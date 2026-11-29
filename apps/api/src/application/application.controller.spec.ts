@@ -20,7 +20,10 @@ describe('ApplicationController', () => {
       remove: jest.fn(),
     };
 
-    aiService = { parseJobPostingPage: jest.fn() };
+    aiService = {
+      parseJobPostingPage: jest.fn(),
+      detectStatusUpdate: jest.fn(),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [ApplicationController],
@@ -81,6 +84,23 @@ describe('ApplicationController', () => {
     });
     expect(aiService.parseJobPostingPage).toHaveBeenCalledWith(body);
     expect(applicationService.create).not.toHaveBeenCalled();
+  });
+
+  it('detect-status returns the AI result without saving', async () => {
+    const fields = { kind: 'rejected', company: 'Acme' };
+    aiService.detectStatusUpdate.mockResolvedValue(fields);
+    const body = {
+      url: 'https://mail.google.com/mail/u/0/#inbox/1',
+      text: 'Unfortunately…',
+      now: '2026-11-29T13:03:00.000Z',
+      timeZone: 'Europe/Amsterdam',
+    };
+
+    await expect(controller.detectStatus(body)).resolves.toEqual({
+      result: fields,
+    });
+    expect(aiService.detectStatusUpdate).toHaveBeenCalledWith(body);
+    expect(applicationService.update).not.toHaveBeenCalled();
   });
 
   it('maps list query flags', async () => {

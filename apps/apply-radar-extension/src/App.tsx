@@ -64,6 +64,8 @@ function App() {
 
   const applicationsContext = {
     applications: store.applications,
+    allApplications: store.allApplications,
+    isLoading: store.isLoading,
     total: store.total,
     search,
     setSearch,

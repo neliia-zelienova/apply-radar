@@ -4,6 +4,8 @@ import {
   type JobPostingDraft,
 } from "../job-posting/job-posting";
 import type { PageSnapshot } from "../job-posting/page-snapshot";
+import { toDetectedUpdate, type DetectedUpdate } from "../status-update/detect";
+import type { DetectStatusInput } from "../status-update/read-update";
 import type { Application, Interview } from "../types/application";
 import type { AvatarSettings } from "../types/avatar";
 
@@ -240,6 +242,19 @@ export const createApiClient = (options: ApiClientOptions) => {
           body: page,
         });
         return toJobPostingDraft(body?.result);
+      },
+
+      /**
+       * Asks the API's AI what a message (an email, selected text) says about
+       * an application: rejection, interview (with its date), offer. Saves
+       * nothing. Rejects with ApiError 503 when AI isn't configured.
+       */
+      async detectStatus(input: DetectStatusInput): Promise<DetectedUpdate | null> {
+        const body = await request<{ result: unknown }>("/application/detect-status", {
+          method: "POST",
+          body: input,
+        });
+        return toDetectedUpdate(body?.result);
       },
 
       /**

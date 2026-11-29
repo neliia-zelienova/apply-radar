@@ -17,6 +17,7 @@ import { CreateApplicationDto } from './dto/create-application.dto';
 import { UpdateApplicationDto } from './dto/update-application.dto';
 import { ParseApplicationFromTextDto } from './dto/parse-application-from-text.dto';
 import { ParsePageDto } from './dto/parse-page.dto';
+import { DetectStatusDto } from './dto/detect-status.dto';
 import { FetchPageDto } from './dto/fetch-page.dto';
 import { fetchPageSnapshot, PageFetchError } from './page-fetcher';
 import { AiService } from './ai.service';
@@ -54,6 +55,18 @@ export class ApplicationController {
   @HttpCode(200)
   async parsePage(@Body() body: ParsePageDto) {
     return { result: await this.aiService.parseJobPostingPage(body) };
+  }
+
+  /**
+   * Extension, "Update status from this text": what a message (an email, or
+   * text the user selected) says about an application, for the review card.
+   * Saves nothing; matching it to an application happens on the device.
+   * 503 when AI isn't configured.
+   */
+  @Post('detect-status')
+  @HttpCode(200)
+  async detectStatus(@Body() body: DetectStatusDto) {
+    return { result: await this.aiService.detectStatusUpdate(body) };
   }
 
   /**

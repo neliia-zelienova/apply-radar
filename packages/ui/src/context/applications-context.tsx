@@ -3,6 +3,10 @@ import { type Application } from "@apply-radar/shared";
 
 export interface ApplicationsContextType {
   applications: Application[];
+  /** Every application, unsearched and with the archived ones (e.g. for matching a message). */
+  allApplications?: Application[];
+  /** The first load hasn't finished yet. */
+  isLoading?: boolean;
   total: number;
   search: string;
   setSearch: (search: string) => void;

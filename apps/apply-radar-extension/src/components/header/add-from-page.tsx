@@ -7,18 +7,22 @@ import {
 } from "@apply-radar/ui";
 import { useAuthContext } from "../../context/auth-context";
 import { useIsOnWebApp } from "../../hooks/use-is-on-web-app";
-import { usePageImport } from "../../hooks/use-page-import";
+import type { usePageImport } from "../../hooks/use-page-import";
 import { PillButton } from "./pill-button";
 
 /**
  * "From this page" button: reads the job posting in the current tab and opens
  * the "Add application" form pre-filled. The context menu item ("Add this job
- * to Apply Radar") ends up here too.
+ * to Apply Radar") ends up here too. The header owns the import state.
  */
-export const AddFromPageButton = () => {
+export const AddFromPageButton = ({
+  pageImport,
+}: {
+  pageImport: ReturnType<typeof usePageImport>;
+}) => {
   const { authType } = useAuthContext();
   const { createApplication } = useApplicationContext();
-  const { state, importFromActiveTab, reset } = usePageImport({ authType });
+  const { state, importFromActiveTab, reset } = pageImport;
   const busy = state.status === "reading";
   // Nothing to import from the dashboard itself (it has its own "Add by link").
   const onWebApp = useIsOnWebApp();
