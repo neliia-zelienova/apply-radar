@@ -1,6 +1,6 @@
 /**
  * Example usage of PaginationService
- * 
+ *
  * This file demonstrates how to use the pagination service with different models.
  * It's not meant to be imported - just a reference guide.
  */
@@ -9,80 +9,119 @@ import { PaginationService } from './pagination.service';
 import { PaginationQueryDto } from '../dto/pagination-query.dto';
 import { PrismaService } from 'src/prisma/prisma.service';
 
+// Exported only so the examples count as used; nothing imports this file.
+
+/** A userApplications row with its application, interviews and count included. */
+type UserApplicationRow = {
+  application: {
+    _count: { interviews: number };
+    interviews: Array<{ interview: unknown }>;
+  };
+};
+
 // Example 1: Simple pagination for Applications model
-async function example1(paginationService: PaginationService, prisma: PrismaService, query: PaginationQueryDto) {
-  return await paginationService.paginate({
-    model: prisma.applications,
-    where: {
-      status: 'PENDING',
+export async function example1(
+  paginationService: PaginationService,
+  prisma: PrismaService,
+  query: PaginationQueryDto,
+) {
+  return await paginationService.paginate(
+    {
+      model: prisma.applications,
+      where: {
+        status: 'PENDING',
+      },
+      searchFields: ['name', 'description'],
+      defaultSortBy: 'createdAt',
+      defaultSortOrder: 'desc',
     },
-    searchFields: ['name', 'description'],
-    defaultSortBy: 'createdAt',
-    defaultSortOrder: 'desc',
-  }, query);
+    query,
+  );
 }
 
 // Example 2: Pagination with includes
-async function example2(paginationService: PaginationService, prisma: PrismaService, query: PaginationQueryDto) {
-  return await paginationService.paginate({
-    model: prisma.applications,
-    include: {
-      interviews: {
-        include: {
-          interview: true,
+export async function example2(
+  paginationService: PaginationService,
+  prisma: PrismaService,
+  query: PaginationQueryDto,
+) {
+  return await paginationService.paginate(
+    {
+      model: prisma.applications,
+      include: {
+        interviews: {
+          include: {
+            interview: true,
+          },
         },
       },
+      searchFields: ['name'],
+      defaultSortBy: 'name',
+      defaultSortOrder: 'asc',
     },
-    searchFields: ['name'],
-    defaultSortBy: 'name',
-    defaultSortOrder: 'asc',
-  }, query);
+    query,
+  );
 }
 
 // Example 3: Pagination for nested relations (UserApplications -> Applications)
-async function example3(paginationService: PaginationService, prisma: PrismaService, userId: string, query: PaginationQueryDto) {
-  return await paginationService.paginateNested({
-    nestedModel: prisma.userApplications,
-    nestedWhere: {
-      userId,
-    },
-    nestedInclude: {
-      application: {
-        include: {
-          interviews: {
-            include: {
-              interview: true,
+export async function example3(
+  paginationService: PaginationService,
+  prisma: PrismaService,
+  userId: string,
+  query: PaginationQueryDto,
+) {
+  return await paginationService.paginateNested(
+    {
+      nestedModel: prisma.userApplications,
+      nestedWhere: {
+        userId,
+      },
+      nestedInclude: {
+        application: {
+          include: {
+            interviews: {
+              include: {
+                interview: true,
+              },
             },
-          },
-          _count: {
-            select: {
-              interviews: true,
+            _count: {
+              select: {
+                interviews: true,
+              },
             },
           },
         },
       },
+      nestedPath: 'application',
+      searchFields: ['name', 'description'],
+      defaultSortBy: 'createdAt',
+      defaultSortOrder: 'desc',
+      transform: (userApp: UserApplicationRow) => ({
+        ...userApp,
+        application: {
+          ...userApp.application,
+          interviewCount: userApp.application._count.interviews,
+          interviews: userApp.application.interviews.map((ai) => ai.interview),
+        },
+      }),
     },
-    nestedPath: 'application',
-    searchFields: ['name', 'description'],
-    defaultSortBy: 'createdAt',
-    defaultSortOrder: 'desc',
-    transform: (userApp: any) => ({
-      ...userApp,
-      application: {
-        ...userApp.application,
-        interviewCount: userApp.application._count.interviews,
-        interviews: userApp.application.interviews.map((ai: any) => ai.interview),
-      },
-    }),
-  }, query);
+    query,
+  );
 }
 
 // Example 4: Pagination for Interviews
-async function example4(paginationService: PaginationService, prisma: PrismaService, query: PaginationQueryDto) {
-  return await paginationService.paginate({
-    model: prisma.interviews,
-    searchFields: ['notes'],
-    defaultSortBy: 'scheduledAt',
-    defaultSortOrder: 'asc',
-  }, query);
+export async function example4(
+  paginationService: PaginationService,
+  prisma: PrismaService,
+  query: PaginationQueryDto,
+) {
+  return await paginationService.paginate(
+    {
+      model: prisma.interviews,
+      searchFields: ['notes'],
+      defaultSortBy: 'scheduledAt',
+      defaultSortOrder: 'asc',
+    },
+    query,
+  );
 }

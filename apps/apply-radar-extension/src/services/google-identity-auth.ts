@@ -6,9 +6,17 @@ type ChromeIdentity = {
   getRedirectURL: (path?: string) => string;
 };
 
+/** The parts of `chrome` used here (missing outside an extension). */
+type ChromeGlobals = {
+  chrome?: {
+    identity?: ChromeIdentity;
+    runtime?: { lastError?: { message: string } };
+  };
+};
+const chromeGlobals = globalThis as unknown as ChromeGlobals;
+
 function getChromeIdentity(): ChromeIdentity {
-  const anyGlobal = globalThis as any;
-  const identity = anyGlobal?.chrome?.identity as ChromeIdentity | undefined;
+  const identity = chromeGlobals.chrome?.identity;
   if (!identity) {
     throw new Error(
       "chrome.identity is not available. Make sure the extension has the 'identity' permission and you're running inside Chrome/Chromium.",
@@ -18,9 +26,7 @@ function getChromeIdentity(): ChromeIdentity {
 }
 
 function getRuntimeLastError(): { message: string } | undefined {
-  return (globalThis as any)?.chrome?.runtime?.lastError as
-    | { message: string }
-    | undefined;
+  return chromeGlobals.chrome?.runtime?.lastError;
 }
 
 function parseQuery(url: string) {

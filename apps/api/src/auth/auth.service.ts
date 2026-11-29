@@ -6,6 +6,15 @@ import { ConfigService } from '@nestjs/config';
 import type { Request } from 'express';
 import type { StringValue } from 'ms';
 
+/** Claims in a verified refresh token (checked before use). */
+interface RefreshTokenPayload {
+  sub?: string;
+  type?: string;
+  email?: string;
+  name?: string;
+  picture?: string;
+}
+
 @Injectable()
 export class AuthService {
   private client: InstanceType<typeof google.auth.OAuth2>;
@@ -196,8 +205,8 @@ export class AuthService {
    */
   assertCsrfHeader(req: Request) {
     const headerValue =
-      (req.headers as any)?.[this.csrfHeaderName] ??
-      (req.headers as any)?.[this.csrfHeaderName.toLowerCase()];
+      req.headers[this.csrfHeaderName] ??
+      req.headers[this.csrfHeaderName.toLowerCase()];
     if (headerValue !== this.csrfHeaderValue) {
       throw new UnauthorizedException('Missing CSRF header');
     }
@@ -211,9 +220,9 @@ export class AuthService {
       throw new UnauthorizedException('Missing refresh token');
     }
 
-    let decoded: any;
+    let decoded: RefreshTokenPayload;
     try {
-      decoded = await this.jwtService.verifyAsync(token, {
+      decoded = await this.jwtService.verifyAsync<RefreshTokenPayload>(token, {
         secret: this.getRefreshSecret(),
       });
     } catch {

@@ -93,4 +93,4 @@ async function bootstrap() {
     await httpsApp.listen(Number(httpsPort));
   }
 }
-bootstrap();
+void bootstrap();

@@ -9,10 +9,10 @@ type MaybePromise<T> = T | Promise<T>;
 type StorageArea = {
   get: (
     keys: string[] | string,
-    callback?: (items: Record<string, any>) => void,
-  ) => MaybePromise<Record<string, any>>;
+    callback?: (items: Record<string, unknown>) => void,
+  ) => MaybePromise<Record<string, unknown>>;
   set: (
-    items: Record<string, any>,
+    items: Record<string, unknown>,
     callback?: () => void,
   ) => MaybePromise<void>;
   remove: (
@@ -21,14 +21,23 @@ type StorageArea = {
   ) => MaybePromise<void>;
 };
 
-function isPromise<T = unknown>(value: any): value is Promise<T> {
+/** The globals this file looks for (either may be missing, e.g. in tests). */
+type ExtensionGlobals = {
+  browser?: { storage?: { local?: StorageArea } };
+  chrome?: { storage?: { local?: StorageArea }; runtime?: { lastError?: unknown } };
+};
+const extensionGlobals = globalThis as unknown as ExtensionGlobals;
+
+function isPromise<T = unknown>(value: unknown): value is Promise<T> {
   return (
-    !!value && typeof value === "object" && typeof value.then === "function"
+    !!value &&
+    typeof value === "object" &&
+    typeof (value as { then?: unknown }).then === "function"
   );
 }
 
 function getChromeLastError(): unknown {
-  return (globalThis as any)?.chrome?.runtime?.lastError;
+  return extensionGlobals.chrome?.runtime?.lastError;
 }
 
 function toError(err: unknown): Error {
@@ -42,26 +51,21 @@ function toError(err: unknown): Error {
 }
 
 const extensionStorage: StorageArea | null = (() => {
-  const anyGlobal = globalThis as any;
-  const browserStorage = anyGlobal?.browser?.storage?.local as
-    | StorageArea
-    | undefined;
+  const browserStorage = extensionGlobals.browser?.storage?.local;
   if (browserStorage) return browserStorage;
 
-  const chromeStorage = anyGlobal?.chrome?.storage?.local as
-    | StorageArea
-    | undefined;
+  const chromeStorage = extensionGlobals.chrome?.storage?.local;
   if (chromeStorage) return chromeStorage;
 
   return null;
 })();
 
-export function setExtensionStorage(key: string, value: any): Promise<void> {
+export function setExtensionStorage(key: string, value: unknown): Promise<void> {
   if (!extensionStorage) {
     return Promise.reject(new Error("No extension storage available"));
   }
 
-  const data: Record<string, any> = { [key]: value };
+  const data: Record<string, unknown> = { [key]: value };
 
   try {
     return new Promise<void>((resolve, reject) => {
@@ -95,7 +99,7 @@ export function setExtensionStorage(key: string, value: any): Promise<void> {
   }
 }
 
-export function getExtensionStorage<T = any>(key: string): Promise<T | null> {
+export function getExtensionStorage<T = unknown>(key: string): Promise<T | null> {
   if (!extensionStorage) {
     return Promise.reject(new Error("No extension storage available"));
   }
@@ -107,10 +111,11 @@ export function getExtensionStorage<T = any>(key: string): Promise<T | null> {
     }
 
     return new Promise<T | null>((resolve, reject) => {
-      extensionStorage.get([key], (result: Record<string, T>) => {
+      extensionStorage.get([key], (result: Record<string, unknown>) => {
         const lastError = getChromeLastError();
         if (lastError) reject(toError(lastError));
-        else resolve(result?.[key] ?? null);
+        // Stored values are whatever was saved under this key: trusted as T.
+        else resolve((result?.[key] as T | undefined) ?? null);
       });
     });
   } catch (e) {

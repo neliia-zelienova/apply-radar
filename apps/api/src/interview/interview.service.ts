@@ -107,8 +107,8 @@ export class InterviewService {
     userId: string,
     body: UpdateInterviewDto,
   ): Promise<Interview> {
-    // Verify user has access to the interview
-    const interview = await this.findOne(id, userId);
+    // Verify user has access to the interview (throws otherwise)
+    await this.findOne(id, userId);
 
     // Update the interview
     const updatedInterview = await this.prisma.interviews.update({
