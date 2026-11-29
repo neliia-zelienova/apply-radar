@@ -76,7 +76,7 @@ export const ApplicationsView = ({
   }
 
   return (
-    <main data-radar-avoid className="relative z-[3] flex flex-col gap-4 px-3 pb-4 pt-1">
+    <main data-radar-avoid className="relative z-[3] flex flex-col gap-4 px-3 pb-4 pt-4">
       <ApplicationsToolbar
         search={search}
         onSearch={onSearch}

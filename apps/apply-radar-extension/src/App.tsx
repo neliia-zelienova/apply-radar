@@ -131,7 +131,7 @@ function App() {
               {auth.authType ? (
                 <>
                   {(uploadBanner || store.error) && (
-                    <div className="relative z-10 -mt-3 mb-4 flex flex-col gap-2 px-3">
+                    <div className="relative z-10 -mt-3 flex flex-col gap-2 px-3">
                       {uploadBanner}
                       {store.error && (
                         <StatusBanner
