@@ -1,5 +1,5 @@
 import { PENDING_IMPORT_KEY, readTabForImport } from "../services/page-import";
-import { isWebAppUrl } from "../services/web-app";
+import { isWebAppUrl, WEB_APP_MATCH } from "../services/web-app";
 
 const ADD_FROM_PAGE_MENU_ID = "apply-radar-add-from-page";
 
@@ -14,6 +14,20 @@ chrome.runtime.onInstalled.addListener(() => {
       contexts: ["page"],
     });
   });
+  // Web app tabs that were open before the install get the marker content
+  // script only when they reload: mark them now, so their "Get extension"
+  // button goes away right after installing.
+  if (WEB_APP_MATCH) {
+    chrome.tabs.query({ url: WEB_APP_MATCH }, (tabs) => {
+      if (chrome.runtime.lastError) return;
+      for (const tab of tabs) {
+        if (tab.id === undefined) continue;
+        chrome.scripting
+          .executeScript({ target: { tabId: tab.id }, files: ["web_app_marker.js"] })
+          .catch(() => {}); // e.g. an error page in that tab
+      }
+    });
+  }
   // Interview reminders were removed: drop their leftover metadata.
   chrome.storage.local.get(null, (items) => {
     const stale = Object.keys(items ?? {}).filter((key) => key.startsWith("interview-"));

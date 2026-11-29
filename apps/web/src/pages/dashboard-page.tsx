@@ -1,5 +1,6 @@
 import { Dashboard } from "../components/dashboard";
 import { SignInPage } from "../components/sign-in-page";
+import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
 import { useDocumentTitle } from "../hooks/use-document-title";
 import { useSessionContext } from "../session-context";
@@ -27,6 +28,7 @@ export const DashboardPage = () => {
             onSignIn={() => void signInWithGoogle()}
             onCancel={cancelSignIn}
           />
+          <SiteFooter />
         </div>
       );
     case "signed-in":

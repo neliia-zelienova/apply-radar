@@ -25,7 +25,9 @@ import type { Profile } from "../hooks/use-session";
 import { AccountMenu } from "./account-menu";
 import { AddByLinkButton } from "./add-by-link";
 import { BrandLink } from "./brand-link";
+import { GetExtensionButton } from "./get-extension-button";
 import { OverviewCard, OverviewMini } from "./overview-card";
+import { SiteFooter } from "./site-footer";
 
 /** Scrolled further than this (px), the overview folds up. */
 const COLLAPSE_OFFSET = 10;
@@ -219,6 +221,8 @@ export const Dashboard = ({
   const foldedTopHeight =
     useHeight(headRef) + useHeight(miniRef, showContent) + useHeight(toolbarRef, showContent);
   const contentRef = useRef<HTMLDivElement>(null);
+  const footerRef = useRef<HTMLElement>(null);
+  const footerHeight = useHeight(footerRef);
   useFadeUnderTop(contentRef, topRef);
   // A top taller than the screen (a full card on a small screen) sticks with its
   // bottom edge at the bottom of the screen, so all of it can be scrolled to.
@@ -311,13 +315,16 @@ export const Dashboard = ({
             contentClassName="mx-auto w-full max-w-6xl"
             wrapBrand={(brand) => <BrandLink>{brand}</BrandLink>}
             right={
-              <AccountMenu
-                profile={profile}
-                avatar={avatar}
-                onSaveAvatar={saveAvatar}
-                onSignOut={onSignOut}
-                onDeleteAccount={onDeleteAccount}
-              />
+              <div className="flex items-center gap-2">
+                <GetExtensionButton />
+                <AccountMenu
+                  profile={profile}
+                  avatar={avatar}
+                  onSaveAvatar={saveAvatar}
+                  onSignOut={onSignOut}
+                  onDeleteAccount={onDeleteAccount}
+                />
+              </div>
             }
           />
           <div className="mx-auto max-w-6xl px-[18px] pt-6">
@@ -419,63 +426,68 @@ export const Dashboard = ({
 
       {/* Only the visible parts are data-radar-avoid (not this column), so background
           blips can still show in the empty space around and between them. */}
+      {/* The list and the footer fade out under the fixed top together. */}
       <div
         ref={contentRef}
-        className="dashboard-content mx-auto flex max-w-6xl flex-col gap-4 px-[18px] pb-6"
+        className="dashboard-content"
         // Rows opened from the radar scroll to just under the fixed top.
         style={{ "--sticky-top": `${topHeight + stickyTop}px` } as CSSProperties}
       >
-        {store.error && (
-          <StatusBanner
-            tone="error"
-            actions={
-              <>
-                <BannerAction onClick={() => void store.reload()}>Reload</BannerAction>
-                <BannerAction onClick={store.clearError}>Dismiss</BannerAction>
-              </>
-            }
-          >
-            {store.error}
-          </StatusBanner>
-        )}
-
-        {!showContent ? (
-          <div data-radar-avoid className="py-16 text-center text-sm text-gray-400 dark:text-slate-500">
-            Loading your applications…
-          </div>
-        ) : (
-          // Just tall enough that, with the overview folded, a short list still
-          // leaves the page scrolled past the offset (so it stays folded), and no
-          // more: extra room would let the list scroll up under the fixed top.
-          // From the folded parts' sizes, which hold still while it folds.
-          // pt-3: just past the offset, the first row still clears the fade edge.
-          <div
-            data-radar-avoid
-            className="pt-3"
-            style={{
-              minHeight: foldedTopHeight
-                ? `calc(100vh - ${foldedTopHeight}px - 1.5rem + ${COLLAPSE_OFFSET + 2}px)`
-                : undefined,
-            }}
-          >
-            <ApplicationList
-              applications={listed}
-              onUpdate={store.updateApplication}
-              onArchive={(id, archived) =>
-                void store.updateApplication(id, (app) => ({ ...app, archived }))
+        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-[18px] pb-6">
+          {store.error && (
+            <StatusBanner
+              tone="error"
+              actions={
+                <>
+                  <BannerAction onClick={() => void store.reload()}>Reload</BannerAction>
+                  <BannerAction onClick={store.clearError}>Dismiss</BannerAction>
+                </>
               }
-              onDelete={(id) => void store.deleteApplication(id)}
-              emptyMessage={emptyMessage}
-              columns={false}
-              focus={focus}
-              onFocused={() => setFocus(null)}
-              // The radar lights the row it opened, until another row opens or that one closes.
-              onRowToggle={(id, open) => {
-                if (open ? id !== radarSelected : id === radarSelected) setRadarSelected(null);
+            >
+              {store.error}
+            </StatusBanner>
+          )}
+
+          {!showContent ? (
+            <div data-radar-avoid className="py-16 text-center text-sm text-gray-400 dark:text-slate-500">
+              Loading your applications…
+            </div>
+          ) : (
+            // Just tall enough that, with the overview folded, a short list still
+            // leaves the page scrolled past the offset (so it stays folded), and no
+            // more: extra room would let the list scroll up under the fixed top.
+            // From the folded parts' sizes, which hold still while it folds; the
+            // footer counts as room, so with a short list it ends at the screen's bottom.
+            // pt-3: just past the offset, the first row still clears the fade edge.
+            <div
+              data-radar-avoid
+              className="pt-3"
+              style={{
+                minHeight: foldedTopHeight
+                  ? `calc(100vh - ${foldedTopHeight + footerHeight}px - 1.5rem + ${COLLAPSE_OFFSET + 2}px)`
+                  : undefined,
               }}
-            />
-          </div>
-        )}
+            >
+              <ApplicationList
+                applications={listed}
+                onUpdate={store.updateApplication}
+                onArchive={(id, archived) =>
+                  void store.updateApplication(id, (app) => ({ ...app, archived }))
+                }
+                onDelete={(id) => void store.deleteApplication(id)}
+                emptyMessage={emptyMessage}
+                columns={false}
+                focus={focus}
+                onFocused={() => setFocus(null)}
+                // The radar lights the row it opened, until another row opens or that one closes.
+                onRowToggle={(id, open) => {
+                  if (open ? id !== radarSelected : id === radarSelected) setRadarSelected(null);
+                }}
+              />
+            </div>
+          )}
+        </div>
+        <SiteFooter ref={footerRef} />
       </div>
     </>
   );

@@ -41,3 +41,13 @@ export const isWebAppUrl = (url: string | undefined): boolean => {
     return false;
   }
 };
+
+/** Match pattern for the web app's pages (any port), as in the built manifest's content script. */
+export const WEB_APP_MATCH = (() => {
+  try {
+    const { protocol, hostname } = new URL(WEB_APP_URL);
+    return `${protocol}//${hostname}/*`;
+  } catch {
+    return null;
+  }
+})();

@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import { Link } from "react-router";
 import { RadarLogo } from "@apply-radar/ui";
 
@@ -8,8 +9,9 @@ const LINKS = [
   { to: "/dashboard", label: "Dashboard" },
 ] as const;
 
-export const SiteFooter = () => (
+export const SiteFooter = ({ ref }: { ref?: Ref<HTMLElement> }) => (
   <footer
+    ref={ref}
     data-radar-avoid
     className="border-t border-black/5 bg-white/60 backdrop-blur dark:border-white/10 dark:bg-[#07091a]/70"
   >
