@@ -58,7 +58,7 @@ jobs:
 
     steps:
       - name: "Checkout repository"
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Authenticate with Google Cloud
         uses: google-github-actions/auth@v3.0.0
