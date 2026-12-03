@@ -7,9 +7,9 @@ declare const browser: {
     local?: {
       get: (
         keys: string[] | string,
-        callback: (items: Record<string, any>) => void,
+        callback: (items: Record<string, unknown>) => void,
       ) => void;
-      set: (items: Record<string, any>, callback?: () => void) => void;
+      set: (items: Record<string, unknown>, callback?: () => void) => void;
       remove: (keys: string[] | string, callback?: () => void) => void;
     };
   };

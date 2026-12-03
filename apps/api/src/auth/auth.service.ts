@@ -6,6 +6,15 @@ import { ConfigService } from '@nestjs/config';
 import type { Request } from 'express';
 import type { StringValue } from 'ms';
 
+/** Claims in a verified refresh token (checked before use). */
+interface RefreshTokenPayload {
+  sub?: string;
+  type?: string;
+  email?: string;
+  name?: string;
+  picture?: string;
+}
+
 @Injectable()
 export class AuthService {
   private client: InstanceType<typeof google.auth.OAuth2>;
@@ -59,6 +68,18 @@ export class AuthService {
   private getRefreshExpiresIn() {
     return (this.configService.get<string>('JWT_REFRESH_EXPIRES_IN') ??
       '30d') as StringValue;
+  }
+
+  /** Set-Cookie value that removes the refresh cookie (same attributes, expired). */
+  buildClearedRefreshCookie(): string {
+    return [
+      `${this.cookieName}=`,
+      'HttpOnly',
+      'Path=/',
+      'SameSite=None',
+      'Secure',
+      'Max-Age=0',
+    ].join('; ');
   }
 
   private buildRefreshCookie(token: string) {
@@ -156,7 +177,15 @@ export class AuthService {
     });
 
     const refresh_token = this.jwtService.sign(
-      { sub: user.oauthId, type: 'refresh' },
+      // The users table stores no profile data, so the (signed, HttpOnly) refresh
+      // token carries it; refresh() copies it into new access tokens.
+      {
+        sub: user.oauthId,
+        type: 'refresh',
+        email: userData.email,
+        name: userData.name,
+        picture: userData.picture,
+      },
       {
         secret: this.getRefreshSecret(),
         expiresIn: this.getRefreshExpiresIn(),
@@ -169,24 +198,31 @@ export class AuthService {
     };
   }
 
-  async refresh(req: Request) {
-    // CSRF hardening: require a header that browsers can't attach via plain HTML forms.
-    // The extension will always send it from XHR/fetch.
+  /**
+   * CSRF hardening for the cookie-authenticated routes (refresh, logout):
+   * require a header that a plain HTML form on another site can't attach.
+   * The apps always send it from fetch.
+   */
+  assertCsrfHeader(req: Request) {
     const headerValue =
-      (req.headers as any)?.[this.csrfHeaderName] ??
-      (req.headers as any)?.[this.csrfHeaderName.toLowerCase()];
+      req.headers[this.csrfHeaderName] ??
+      req.headers[this.csrfHeaderName.toLowerCase()];
     if (headerValue !== this.csrfHeaderValue) {
-      throw new UnauthorizedException('Missing refresh CSRF header');
+      throw new UnauthorizedException('Missing CSRF header');
     }
+  }
+
+  async refresh(req: Request) {
+    this.assertCsrfHeader(req);
 
     const token = this.getCookie(req, this.cookieName);
     if (!token) {
       throw new UnauthorizedException('Missing refresh token');
     }
 
-    let decoded: any;
+    let decoded: RefreshTokenPayload;
     try {
-      decoded = await this.jwtService.verifyAsync(token, {
+      decoded = await this.jwtService.verifyAsync<RefreshTokenPayload>(token, {
         secret: this.getRefreshSecret(),
       });
     } catch {
@@ -210,10 +246,10 @@ export class AuthService {
     const payload = {
       sub: user.id,
       userId: user.id,
-      // These fields may be nullable depending on your schema; include them if present.
-      email: (user as any).email,
-      name: (user as any).name,
-      picture: (user as any).picture,
+      // Profile claims travel in the refresh token (not stored in the DB).
+      email: decoded.email,
+      name: decoded.name,
+      picture: decoded.picture,
     };
 
     const access_token = this.jwtService.sign(payload, {
@@ -223,7 +259,13 @@ export class AuthService {
     // Stateless refresh-token rotation (best effort). Without DB storage we can't detect reuse,
     // but rotating still reduces the window if an attacker steals an older token.
     const refresh_token = this.jwtService.sign(
-      { sub: user.oauthId, type: 'refresh' },
+      {
+        sub: user.oauthId,
+        type: 'refresh',
+        email: decoded.email,
+        name: decoded.name,
+        picture: decoded.picture,
+      },
       {
         secret: this.getRefreshSecret(),
         expiresIn: this.getRefreshExpiresIn(),

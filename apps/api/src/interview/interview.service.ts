@@ -35,7 +35,7 @@ export class InterviewService {
     return await this.prisma.interviews.create({
       data: {
         ...body,
-        scheduledAt: body.scheduledAt ?? new Date(),
+        scheduledAt: new Date(body.scheduledAt),
         applicationInterviews: {
           create: {
             applicationId,
@@ -107,8 +107,8 @@ export class InterviewService {
     userId: string,
     body: UpdateInterviewDto,
   ): Promise<Interview> {
-    // Verify user has access to the interview
-    const interview = await this.findOne(id, userId);
+    // Verify user has access to the interview (throws otherwise)
+    await this.findOne(id, userId);
 
     // Update the interview
     const updatedInterview = await this.prisma.interviews.update({
@@ -116,7 +116,11 @@ export class InterviewService {
       data: {
         ...(body.notes !== undefined && { notes: body.notes }),
         ...(body.scheduledAt !== undefined && {
-          scheduledAt: body.scheduledAt,
+          scheduledAt: new Date(body.scheduledAt),
+        }),
+        ...(body.name !== undefined && { name: body.name }),
+        ...(body.locationLink !== undefined && {
+          locationLink: body.locationLink,
         }),
       },
     });

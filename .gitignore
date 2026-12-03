@@ -2,7 +2,6 @@
 node_modules/
 
 # pnpm
-pnpm-lock.yaml
 pnpm-debug.log*
 
 # logs
@@ -18,4 +17,12 @@ CLAUDE.md
 .claude/**
 
 # generated / build outputs                                                                                
-packages/shared/dist/  
+packages/shared/dist/
+apps/apply-radar-extension/e2e/output/
+
+# terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*/variables.tf

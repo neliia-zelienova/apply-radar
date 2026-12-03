@@ -9,7 +9,10 @@ describe('AuthController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [AuthController],
       providers: [
-        { provide: AuthService, useValue: { googleLogin: jest.fn(), refresh: jest.fn() } },
+        {
+          provide: AuthService,
+          useValue: { googleLogin: jest.fn(), refresh: jest.fn() },
+        },
       ],
     }).compile();
 
