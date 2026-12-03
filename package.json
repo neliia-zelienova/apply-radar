@@ -8,6 +8,7 @@
     "dev:web": "pnpm --filter apply-radar-web dev",
     "build": "pnpm -r build",
     "lint": "pnpm -r lint",
-    "test": "pnpm --filter api --filter @apply-radar/shared test"
+    "test": "pnpm --filter api --filter @apply-radar/shared test",
+    "test:e2e": "pnpm --filter api test:e2e"
   }
 }

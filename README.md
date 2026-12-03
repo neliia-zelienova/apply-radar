@@ -25,8 +25,14 @@ pnpm -r build
 # lint everything
 pnpm -r lint
 
-# API tests
+# API unit tests (Vitest; add --coverage via `pnpm --filter api test:cov`)
 pnpm --filter api test
+
+# API e2e tests: the real app against a throwaway local Postgres (localhost
+# only; the tests wipe it and refuse any other host, so never Neon)
+docker run -d --name apply-radar-e2e-pg -p 54329:5432 \
+  -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=apply_radar_e2e postgres:16-alpine
+E2E_DATABASE_URL=postgresql://postgres:postgres@localhost:54329/apply_radar_e2e pnpm test:e2e
 
 # start API in watch mode
 pnpm dev:api
