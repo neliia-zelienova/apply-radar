@@ -3,12 +3,12 @@
   "private": true,
   "packageManager": "pnpm@10.6.0",
   "scripts": {
-    "dev:api": "pnpm --filter api-prisma start:dev",
+    "dev:api": "pnpm --filter api start:dev",
     "dev:ext": "pnpm --filter apply-radar-extension dev",
     "dev:web": "pnpm --filter apply-radar-web dev",
     "build": "pnpm -r build",
     "lint": "pnpm -r lint",
-    "test": "pnpm --filter api-prisma --filter @apply-radar/shared test",
-    "test:e2e": "pnpm --filter api-prisma test:e2e"
+    "test": "pnpm --filter api --filter @apply-radar/shared test",
+    "test:e2e": "pnpm --filter api test:e2e"
   }
 }

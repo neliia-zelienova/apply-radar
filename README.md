@@ -26,7 +26,7 @@ pnpm -r build
 pnpm -r lint
 
 # API tests
-pnpm --filter api-prisma test
+pnpm --filter api test
 
 # start API in watch mode
 pnpm dev:api
@@ -69,7 +69,7 @@ Hosting: the web app is a single-page app, so the server must answer every path 
 ### Editing the public pages (no deploy)
 
 The text of `/about` and `/extension` lives in the `pages` table as Markdown (`slug`, `title`, `body`).
-Edit it in the Neon SQL editor or Prisma Studio (`pnpm --filter api-prisma exec prisma studio`);
+Edit it in the Neon SQL editor or Prisma Studio (`pnpm --filter api exec prisma studio`);
 the API caches each page for 60 seconds, and browsers for another 60, so a change shows up within
 about two minutes. Raw HTML in the Markdown is shown as text; links starting with `/` stay in the app.
 
@@ -108,7 +108,7 @@ End-to-end check (built extension in Chromium, mocked API, local test pages):
 ### Filtering (run a single package)
 
 ```bash
-pnpm --filter api-prisma build
+pnpm --filter api build
 pnpm --filter apply-radar-extension build
 ```
 
