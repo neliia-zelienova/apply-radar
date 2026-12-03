@@ -1,3 +1,4 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
@@ -11,7 +12,7 @@ describe('AuthController', () => {
       providers: [
         {
           provide: AuthService,
-          useValue: { googleLogin: jest.fn(), refresh: jest.fn() },
+          useValue: { googleLogin: vi.fn(), refresh: vi.fn() },
         },
       ],
     }).compile();

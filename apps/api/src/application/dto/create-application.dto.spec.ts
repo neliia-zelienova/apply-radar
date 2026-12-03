@@ -1,3 +1,4 @@
+import { describe, it, expect } from 'vitest';
 import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { CreateApplicationDto } from './create-application.dto';
 import { UpdateApplicationDto } from './update-application.dto';

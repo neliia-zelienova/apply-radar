@@ -1,9 +1,10 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { NotFoundException } from '@nestjs/common';
 import { PagesController } from './pages.controller';
 import { PagesService } from './pages.service';
 
 describe('PagesController', () => {
-  const getPage = jest.fn();
+  const getPage = vi.fn();
   const controller = new PagesController({
     getPage,
   } as unknown as PagesService);
