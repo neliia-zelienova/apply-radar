@@ -28,7 +28,7 @@ locals {
     "run.googleapis.com",
     "iam.googleapis.com",
     "iamcredentials.googleapis.com",
-    "sts.googleapis.com",])
+  "sts.googleapis.com", ])
 }
 
 resource "google_project_service" "services" {
@@ -204,6 +204,11 @@ resource "google_cloud_run_v2_service" "app" {
     }
 
   }
+
+  lifecycle {
+    ignore_changes = [template[0].containers[0].image, client, client_version]
+  }
+
   depends_on = [
     google_project_service.services,
     google_secret_manager_secret_iam_member.runtime_db_url,
@@ -230,11 +235,11 @@ resource "google_iam_workload_identity_pool" "github" {
 
 # Create Workload Identity Pool Provider for GitHub Actions
 resource "google_iam_workload_identity_pool_provider" "github" {
-  workload_identity_pool_id = google_iam_workload_identity_pool.github.workload_identity_pool_id
+  workload_identity_pool_id          = google_iam_workload_identity_pool.github.workload_identity_pool_id
   workload_identity_pool_provider_id = "github"
   display_name                       = "GitHub Actions Provider"
 
-  attribute_condition = "assertion.repository_owner_id == '66479463' && assertion.repository == 'neliia-zelienova/app-radar' && assertion.ref == 'refs/heads/main'" 
+  attribute_condition = "assertion.repository_owner_id == '66479463' && assertion.repository == 'neliia-zelienova/apply-radar' && assertion.ref == 'refs/heads/main'"
 
   attribute_mapping = {
     "google.subject"       = "assertion.sub"
@@ -255,17 +260,17 @@ resource "google_service_account" "github_actions" {
 # Workflow from this Repository can impersonate the GitHub Actions service account
 resource "google_service_account_iam_member" "github_actions" {
   service_account_id = google_service_account.github_actions.name
-  role      = "roles/iam.workloadIdentityUser"
-  member    = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/neliia-zelienova/app-radar"
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/neliia-zelienova/apply-radar"
 }
 
 # Grant GH action service account write access for Artifact Registry (Docker images)
 resource "google_artifact_registry_repository_iam_member" "github_actions_writer" {
-  project = google_artifact_registry_repository.registry.project
-  location = google_artifact_registry_repository.registry.location
+  project    = google_artifact_registry_repository.registry.project
+  location   = google_artifact_registry_repository.registry.location
   repository = google_artifact_registry_repository.registry.name
-  role = "roles/artifactregistry.writer"
-  member = "serviceAccount:${google_service_account.github_actions.email}"
+  role       = "roles/artifactregistry.writer"
+  member     = "serviceAccount:${google_service_account.github_actions.email}"
 }
 
 # Grant GH actions service account deploy access to Cloud Run service
@@ -280,6 +285,13 @@ resource "google_cloud_run_v2_service_iam_member" "github_actions_deployer" {
 # Grant GH actions service account right to act as the runtime service account
 resource "google_service_account_iam_member" "github_actions_act_as_runtime" {
   service_account_id = google_service_account.runtime.name
-  role      = "roles/iam.serviceAccountUser"
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.github_actions.email}"
+}
+
+# Let GitHub Actions read the DB URL to run migrations before deploying
+resource "google_secret_manager_secret_iam_member" "github_actions_db_url" {
+  secret_id = google_secret_manager_secret.db_url.secret_id
+  role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.github_actions.email}"
 }
