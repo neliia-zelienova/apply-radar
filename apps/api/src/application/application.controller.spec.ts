@@ -1,3 +1,4 @@
+import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
@@ -8,26 +9,26 @@ import { JwtAuthGuard } from 'src/auth/jwt-auth.guard';
 
 describe('ApplicationController', () => {
   let controller: ApplicationController;
-  let applicationService: Record<string, jest.Mock>;
-  let aiService: Record<string, jest.Mock>;
+  let applicationService: Record<string, Mock>;
+  let aiService: Record<string, Mock>;
 
   beforeEach(async () => {
     applicationService = {
-      create: jest.fn(),
-      createFromText: jest.fn(),
-      findAll: jest.fn(),
-      update: jest.fn(),
-      remove: jest.fn(),
+      create: vi.fn(),
+      createFromText: vi.fn(),
+      findAll: vi.fn(),
+      update: vi.fn(),
+      remove: vi.fn(),
     };
 
-    aiService = { parseJobPostingPage: jest.fn() };
+    aiService = { parseJobPostingPage: vi.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [ApplicationController],
       providers: [
         { provide: ApplicationService, useValue: applicationService },
         { provide: AiService, useValue: aiService },
-        { provide: JwtService, useValue: { verifyAsync: jest.fn() } },
+        { provide: JwtService, useValue: { verifyAsync: vi.fn() } },
       ],
     }).compile();
 

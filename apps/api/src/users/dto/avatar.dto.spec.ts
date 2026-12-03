@@ -1,3 +1,4 @@
+import { describe, it, expect } from 'vitest';
 import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { AvatarDto } from './avatar.dto';
 

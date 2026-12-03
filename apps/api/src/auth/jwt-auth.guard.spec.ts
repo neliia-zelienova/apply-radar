@@ -1,3 +1,4 @@
+import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest';
 import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { AuthenticatedRequest, JwtAuthGuard } from './jwt-auth.guard';
@@ -8,11 +9,11 @@ const contextFor = (request: Partial<AuthenticatedRequest>) =>
   }) as unknown as ExecutionContext;
 
 describe('JwtAuthGuard', () => {
-  let verifyAsync: jest.Mock;
+  let verifyAsync: Mock;
   let guard: JwtAuthGuard;
 
   beforeEach(() => {
-    verifyAsync = jest.fn();
+    verifyAsync = vi.fn();
     guard = new JwtAuthGuard({ verifyAsync } as unknown as JwtService);
   });
 

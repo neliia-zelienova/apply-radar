@@ -38,11 +38,54 @@ jobs:
 
       - name: Test
         run: pnpm test
-  
+
+  # API end-to-end tests against a throwaway Postgres (never Neon). They also
+  # check that every committed migration applies to an empty database.
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: apply_radar_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d apply_radar_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install API dependencies
+        run: pnpm install --frozen-lockfile --filter api...
+
+      - name: E2E tests
+        env:
+          E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/apply_radar_e2e
+        run: pnpm test:e2e
+
   deploy:
     name: deploy
     runs-on: ubuntu-latest
-    needs: build
+    needs: [build, e2e]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     timeout-minutes: 15
 
