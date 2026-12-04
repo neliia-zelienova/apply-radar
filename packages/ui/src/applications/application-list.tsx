@@ -59,6 +59,7 @@ import {
   type UpdateApplication,
 } from "./interviews";
 import { useInterviewEditor } from "./use-interview-editor";
+import { EmptyDish } from "./empty-dish";
 import { useRadarEffects } from "../context/radar-effects-context";
 
 /* ---------- Sort menu (in the toolbar) ---------- */
@@ -601,6 +602,7 @@ export const ApplicationList = ({
   onFocused,
   onRowToggle,
   rowActions,
+  onAddApplication,
   columns = true,
 }: {
   /** Already searched, filtered and sorted. */
@@ -608,7 +610,8 @@ export const ApplicationList = ({
   onUpdate: UpdateApplication;
   onArchive: (id: string, archived: boolean) => void;
   onDelete: (id: string) => void;
-  emptyMessage: { title: string; hint: string };
+  /** `radarOn`: the radar works but nothing matches (e.g. a search); the dish is drawn locked on. */
+  emptyMessage: { title: string; hint: string; radarOn?: boolean };
   /** A row to open and scroll to; `nonce` changes for every request. */
   focus?: { id: string; nonce: number } | null;
   /** The requested row handled it (so it doesn't repeat when the row remounts). */
@@ -617,25 +620,53 @@ export const ApplicationList = ({
   onRowToggle?: (id: string, open: boolean) => void;
   /** Extra items for each row's actions menu, e.g. "Move to current search". */
   rowActions?: (app: Application) => ApplicationRowAction[];
+  /**
+   * Opens "Add application". Pass it only when there are no applications at
+   * all: the empty state then says "Add one here" (with "here" opening the
+   * form, in place of `emptyMessage.hint`), and the dish can be clicked: after
+   * its sweep finds nothing, the message explains why.
+   */
+  onAddApplication?: () => void;
   /** Column labels above the rows; false when the page shows ApplicationListColumns elsewhere. */
   columns?: boolean;
 }) => {
   // Taken once per render; good enough for "is this interview still ahead".
   const now = Date.now();
-  // The sweep stands still when the user has turned radar effects off.
+  // The empty state's dish stays still when the user has turned radar effects off.
   const { enabled: effects } = useRadarEffects();
+  // The empty state's dish was clicked: show why it finds nothing.
+  const [triedScan, setTriedScan] = useState(false);
 
   if (applications.length === 0) {
     return (
       <div
         data-radar-avoid
-        className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-teal-600/25 px-6 py-14 text-center dark:border-teal-300/20"
+        className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-teal-600/25 px-6 py-12 text-center dark:border-teal-300/20"
       >
-        <div className={`scope relative h-16 w-16 rounded-full ${effects ? "" : "scope--still"}`}>
-          <div className="scope-sweep absolute inset-0 rounded-full" />
-        </div>
+        <EmptyDish
+          animated={effects}
+          locked={emptyMessage.radarOn}
+          onTry={onAddApplication && (() => setTriedScan(true))}
+        />
         <div className="font-semibold text-gray-900 dark:text-slate-100">{emptyMessage.title}</div>
-        <p className="text-sm text-gray-500 dark:text-slate-400">{emptyMessage.hint}</p>
+        <p aria-live="polite" className="text-sm text-gray-500 dark:text-slate-400">
+          {onAddApplication ? (
+            <>
+              {triedScan
+                ? "The radar will start working after you add your first application. Add it "
+                : "Add one "}
+              <button
+                type="button"
+                onClick={onAddApplication}
+                className="cursor-pointer rounded-sm font-medium text-teal-700 underline decoration-teal-600/40 underline-offset-2 hover:decoration-teal-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/50 dark:text-teal-300 dark:decoration-teal-300/40"
+              >
+                here
+              </button>
+            </>
+          ) : (
+            emptyMessage.hint
+          )}
+        </p>
       </div>
     );
   }
