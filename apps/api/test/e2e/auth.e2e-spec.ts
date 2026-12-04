@@ -20,7 +20,7 @@ describe('Auth (e2e)', () => {
   beforeEach(() => resetDatabase(e2e.prisma));
   afterAll(() => e2e.app.close());
 
-  describe('POST /auth/google', () => {
+  describe('POST /api/auth/google', () => {
     it('signs in, creating the user once, and sets the refresh cookie', async () => {
       const { accessToken, res } = await signIn(e2e.http, 'ann');
 
@@ -49,7 +49,7 @@ describe('Auth (e2e)', () => {
 
     it('rejects a token Google refuses (401)', async () => {
       await request(e2e.http)
-        .post('/auth/google')
+        .post('/api/auth/google')
         .send({ idToken: 'not-a-google-token' })
         .expect(401);
       await expect(e2e.prisma.users.count()).resolves.toBe(0);
@@ -57,23 +57,23 @@ describe('Auth (e2e)', () => {
 
     it('returns an access token that unlocks protected routes', async () => {
       const { accessToken } = await signIn(e2e.http, 'ann');
-      await request(e2e.http).get('/users/me').expect(401);
+      await request(e2e.http).get('/api/users/me').expect(401);
       await request(e2e.http)
-        .get('/users/me')
+        .get('/api/users/me')
         .set(bearer('not-a-jwt'))
         .expect(401);
       await request(e2e.http)
-        .get('/users/me')
+        .get('/api/users/me')
         .set(bearer(accessToken))
         .expect(200);
     });
   });
 
-  describe('POST /auth/refresh', () => {
+  describe('POST /api/auth/refresh', () => {
     it('needs the CSRF header even with a valid cookie (401)', async () => {
       const { cookie } = await signIn(e2e.http, 'ann');
       const res = await request(e2e.http)
-        .post('/auth/refresh')
+        .post('/api/auth/refresh')
         .set('Cookie', cookie)
         .expect(401);
       expect((res.body as { message: string }).message).toBe(
@@ -82,21 +82,21 @@ describe('Auth (e2e)', () => {
     });
 
     it('needs the refresh cookie (401)', async () => {
-      await request(e2e.http).post('/auth/refresh').set(CSRF).expect(401);
+      await request(e2e.http).post('/api/auth/refresh').set(CSRF).expect(401);
     });
 
     it('issues a new access token and rotates the cookie', async () => {
       const { cookie } = await signIn(e2e.http, 'ann');
 
       const res = await request(e2e.http)
-        .post('/auth/refresh')
+        .post('/api/auth/refresh')
         .set(CSRF)
         .set('Cookie', cookie)
         .expect(201);
 
       const { access_token } = res.body as { access_token: string };
       await request(e2e.http)
-        .get('/users/me')
+        .get('/api/users/me')
         .set(bearer(access_token))
         .expect(200);
       expect(cookieFrom(res).header).toMatch(/; HttpOnly/);
@@ -105,26 +105,26 @@ describe('Auth (e2e)', () => {
     it('rejects the cookie of a deleted user (401)', async () => {
       const { accessToken, cookie } = await signIn(e2e.http, 'ann');
       await request(e2e.http)
-        .delete('/users/me')
+        .delete('/api/users/me')
         .set(bearer(accessToken))
         .expect(200, { deleted: true });
 
       await request(e2e.http)
-        .post('/auth/refresh')
+        .post('/api/auth/refresh')
         .set(CSRF)
         .set('Cookie', cookie)
         .expect(401);
     });
   });
 
-  describe('POST /auth/logout', () => {
+  describe('POST /api/auth/logout', () => {
     it('needs the CSRF header (401)', async () => {
-      await request(e2e.http).post('/auth/logout').expect(401);
+      await request(e2e.http).post('/api/auth/logout').expect(401);
     });
 
     it('clears the refresh cookie', async () => {
       const res = await request(e2e.http)
-        .post('/auth/logout')
+        .post('/api/auth/logout')
         .set(CSRF)
         .expect(200);
       expect(res.body).toEqual({ ok: true });

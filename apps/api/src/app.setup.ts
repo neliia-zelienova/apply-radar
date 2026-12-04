@@ -9,6 +9,7 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
  * - transform: build DTO instances (applies defaults and number conversion)
  */
 export const configureApp = (app: INestApplication) => {
+  app.setGlobalPrefix('api');
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   return app;
 };

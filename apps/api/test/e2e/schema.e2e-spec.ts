@@ -38,12 +38,12 @@ describe('Database and migrations (e2e)', () => {
       data: { slug: 'about', title: 'About', body: '# Hello' },
     });
 
-    const res = await request(e2e.http).get('/pages/about').expect(200);
+    const res = await request(e2e.http).get('/api/pages/about').expect(200);
     expect(res.body).toMatchObject({
       slug: 'about',
       title: 'About',
       body: '# Hello',
     });
-    await request(e2e.http).get('/pages/missing').expect(404);
+    await request(e2e.http).get('/api/pages/missing').expect(404);
   });
 });

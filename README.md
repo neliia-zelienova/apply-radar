@@ -48,13 +48,13 @@ pnpm dev:web
 
 | App | What it is |
 | --- | --- |
-| `apps/api` | NestJS + Prisma (PostgreSQL/Neon). Google sign-in, JWT access token + HttpOnly refresh cookie. All `/application`, `/interview`, `/users` routes require `Authorization: Bearer <token>`; `GET /pages/:slug` (public page text) doesn't. |
+| `apps/api` | NestJS + Prisma (PostgreSQL/Neon). Google sign-in, JWT access token + HttpOnly refresh cookie. Every route is under `/api` (e.g. `http://localhost:3010/api/application`). All `/api/application`, `/api/interview`, `/api/users` routes require `Authorization: Bearer <token>`; `GET /api/pages/:slug` (public page text) doesn't. |
 | `apps/apply-radar-extension` | Chrome extension. **Signed in with Google**: reads/writes the account via the API (applications saved "device only" are copied to the account once, on first sign-in). **Device only**: data stays in `chrome.storage`. |
 | `apps/web` | Public pages (`/` home, `/about`, `/extension`) and the dashboard at `/dashboard` for signed-in users — the same applications as the extension, in a wider layout: an overview with a small radar (stage by distance from the center, time since applying clockwise; click a blip to open it in the list) and the stats, above the list. |
 
 ### Web dashboard setup
 
-1. `cp apps/web/.env.example apps/web/.env` and fill in `VITE_API_URL` (the API, e.g. `http://localhost:3010`)
+1. `cp apps/web/.env.example apps/web/.env` and fill in `VITE_API_URL` (the API including its `/api` prefix, e.g. `http://localhost:3010/api`)
    and `VITE_GOOGLE_OAUTH_CLIENT_ID` (the same **Web application** OAuth client as the extension).
 2. In Google Cloud Console → that OAuth client → **Authorized redirect URIs**, add
    `http://localhost:5173/oauth2` (the web sign-in popup returns there).
@@ -69,8 +69,27 @@ That cookie is shared with the extension in the same browser, so signing in, sig
 accounts in one app is picked up by the other (on open/focus and every 30s). "Device only" mode in the
 extension is never switched automatically.
 
-Hosting: the web app is a single-page app, so the server must answer every path (`/dashboard`,
-`/about`, …) with `index.html`. Vite's dev server and `vite preview` already do.
+### Hosting
+
+The web app is on **Firebase Hosting** (`<site>.web.app`), configured in `apps/web/firebase.json`.
+Hosting serves the built web app and forwards every `/api/**` request to the Cloud Run `api` service,
+so in production the web app and the API share one origin:
+
+- The refresh cookie is first-party, so browsers that block third-party cookies (Safari, Firefox,
+  Chrome incognito) keep you signed in after a reload.
+- The web app needs no CORS; `CORS_ORIGINS` only lists the store extension
+  (`chrome-extension://<id>`).
+- Hosting drops every request cookie except one named `__session`, so production sets
+  `REFRESH_COOKIE_NAME=__session` on the API (Terraform, `infra/main.tf`).
+- The production web build uses `VITE_API_URL=/api`. The production extension build uses
+  `VITE_API_URL=https://<site>.web.app/api` and `VITE_WEB_APP_URL=https://<site>.web.app`.
+- Every other path (`/dashboard`, `/about`, `/oauth2`, …) gets `index.html`, because the web app is a
+  single-page app. Vite's dev server and `vite preview` do the same locally.
+- Requests from Hosting to Cloud Run time out after 60 seconds.
+
+CI deploys the API first and then the web app (`firebase deploy --only hosting`), on every push to
+`main`. To try the Hosting rules locally: `pnpm --filter apply-radar-web build`, then
+`npx firebase-tools emulators:start --only hosting` from `apps/web`.
 
 ### Editing the public pages (no deploy)
 

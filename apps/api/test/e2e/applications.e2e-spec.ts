@@ -40,7 +40,7 @@ describe('Applications API (e2e)', () => {
     body: Record<string, unknown>,
   ) => {
     const res = await request(e2e.http)
-      .post('/application')
+      .post('/api/application')
       .set(auth)
       .send(body)
       .expect(201);
@@ -49,7 +49,7 @@ describe('Applications API (e2e)', () => {
 
   const list = async (auth: Record<string, string>, query = '') => {
     const res = await request(e2e.http)
-      .get(`/application${query}`)
+      .get(`/api/application${query}`)
       .set(auth)
       .expect(200);
     return res.body as Page<ListRow>;
@@ -66,9 +66,9 @@ describe('Applications API (e2e)', () => {
   afterAll(() => e2e.app.close());
 
   it('requires sign-in', async () => {
-    await request(e2e.http).get('/application').expect(401);
+    await request(e2e.http).get('/api/application').expect(401);
     await request(e2e.http)
-      .post('/application')
+      .post('/api/application')
       .send({ name: 'X' })
       .expect(401);
   });
@@ -91,24 +91,24 @@ describe('Applications API (e2e)', () => {
       });
 
       await request(e2e.http)
-        .get(`/application/${created.id}`)
+        .get(`/api/application/${created.id}`)
         .set(ann)
         .expect(200)
         .expect((res) => expect((res.body as Application).name).toBe('IKEA'));
 
       const updated = await request(e2e.http)
-        .patch(`/application/${created.id}`)
+        .patch(`/api/application/${created.id}`)
         .set(ann)
         .send({ archived: true, interviews: [] })
         .expect(200);
       expect(updated.body).toMatchObject({ archived: true, interviewCount: 0 });
 
       await request(e2e.http)
-        .delete(`/application/${created.id}`)
+        .delete(`/api/application/${created.id}`)
         .set(ann)
         .expect(200);
       await request(e2e.http)
-        .get(`/application/${created.id}`)
+        .get(`/api/application/${created.id}`)
         .set(ann)
         .expect(404);
       // The interview went with it (no orphan rows).
@@ -117,7 +117,7 @@ describe('Applications API (e2e)', () => {
 
     it('400s for a malformed id', async () => {
       await request(e2e.http)
-        .get('/application/not-a-uuid')
+        .get('/api/application/not-a-uuid')
         .set(ann)
         .expect(400);
     });
@@ -128,16 +128,16 @@ describe('Applications API (e2e)', () => {
       const annsApp = await create(ann, { name: 'IKEA' });
 
       await request(e2e.http)
-        .get(`/application/${annsApp.id}`)
+        .get(`/api/application/${annsApp.id}`)
         .set(bob)
         .expect(404);
       await request(e2e.http)
-        .patch(`/application/${annsApp.id}`)
+        .patch(`/api/application/${annsApp.id}`)
         .set(bob)
         .send({ name: 'Hacked' })
         .expect(404);
       await request(e2e.http)
-        .delete(`/application/${annsApp.id}`)
+        .delete(`/api/application/${annsApp.id}`)
         .set(bob)
         .expect(404);
       expect((await list(bob)).meta.total).toBe(0);
@@ -150,7 +150,7 @@ describe('Applications API (e2e)', () => {
     it("rejects creating with another user's application id (409)", async () => {
       const annsApp = await create(ann, { name: 'IKEA' });
       await request(e2e.http)
-        .post('/application')
+        .post('/api/application')
         .set(bob)
         .send({ id: annsApp.id, name: 'Mine now' })
         .expect(409);
@@ -166,25 +166,25 @@ describe('Applications API (e2e)', () => {
       const interviewId = annsApp.interviews![0].id;
 
       await request(e2e.http)
-        .get(`/interview/${interviewId}`)
+        .get(`/api/interview/${interviewId}`)
         .set(bob)
         .expect(403);
       await request(e2e.http)
-        .patch(`/interview/${interviewId}`)
+        .patch(`/api/interview/${interviewId}`)
         .set(bob)
         .send({ notes: 'x' })
         .expect(403);
       await request(e2e.http)
-        .delete(`/interview/${interviewId}`)
+        .delete(`/api/interview/${interviewId}`)
         .set(bob)
         .expect(403);
       await request(e2e.http)
-        .post(`/interview/application/${annsApp.id}`)
+        .post(`/api/interview/application/${annsApp.id}`)
         .set(bob)
         .send({ name: 'Sneaky', scheduledAt: '2026-12-11T10:00:00Z' })
         .expect(404);
       const bobsInterviews = await request(e2e.http)
-        .get('/interview')
+        .get('/api/interview')
         .set(bob)
         .expect(200);
       expect(bobsInterviews.body).toEqual([]);
@@ -223,7 +223,7 @@ describe('Applications API (e2e)', () => {
       const old = await create(ann, { name: 'Old' });
       await create(ann, { name: 'Current' });
       await request(e2e.http)
-        .patch(`/application/${old.id}`)
+        .patch(`/api/application/${old.id}`)
         .set(ann)
         .send({ archived: true })
         .expect(200);
@@ -245,7 +245,7 @@ describe('Applications API (e2e)', () => {
         const old = await create(ann, { name: 'IKEA (old)' });
         await create(ann, { name: 'IKEA' });
         await request(e2e.http)
-          .patch(`/application/${old.id}`)
+          .patch(`/api/application/${old.id}`)
           .set(ann)
           .send({ archived: true })
           .expect(200);
@@ -283,7 +283,7 @@ describe('Applications API (e2e)', () => {
       ['a non-URL url', { name: 'IKEA', url: 'not a url' }],
     ])('400s for %s', async (_label, body) => {
       await request(e2e.http)
-        .post('/application')
+        .post('/api/application')
         .set(ann)
         .send(body)
         .expect(400);
@@ -292,7 +292,7 @@ describe('Applications API (e2e)', () => {
 
     it('400s for a page size over the maximum', async () => {
       await request(e2e.http)
-        .get('/application?limit=101')
+        .get('/api/application?limit=101')
         .set(ann)
         .expect(400);
     });
