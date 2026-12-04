@@ -1,3 +1,4 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { PrismaService } from 'src/prisma/prisma.service';
@@ -5,7 +6,7 @@ import { PAGE_CACHE_TTL_MS, PagesService } from './pages.service';
 
 describe('PagesService', () => {
   let service: PagesService;
-  const findUnique = jest.fn();
+  const findUnique = vi.fn();
   const about = {
     slug: 'about',
     title: 'About',

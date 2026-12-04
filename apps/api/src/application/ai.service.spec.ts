@@ -1,3 +1,4 @@
+import { describe, it, expect, vi } from 'vitest';
 import {
   BadGatewayException,
   ServiceUnavailableException,
@@ -8,15 +9,18 @@ import { AiService } from './ai.service';
 /** AiService with a fake Anthropic client whose messages.parse we control. */
 const setup = (apiKey: string | null = 'test-key') => {
   const config = {
-    get: jest.fn((key: string) =>
+    get: vi.fn((key: string) =>
       key === 'ANTHROPIC_API_KEY' ? (apiKey ?? undefined) : undefined,
     ),
   } as unknown as ConfigService;
   const service = new AiService(config);
-  const parse = jest.fn<
-    Promise<unknown>,
-    [{ model: string; messages: Array<{ content: string }> }]
-  >();
+  const parse =
+    vi.fn<
+      (request: {
+        model: string;
+        messages: Array<{ content: string }>;
+      }) => Promise<unknown>
+    >();
   (service as unknown as { client: unknown }).client = {
     messages: { parse },
   };

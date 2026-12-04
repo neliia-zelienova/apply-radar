@@ -1,3 +1,4 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import { InterviewController } from './interview.controller';
@@ -11,7 +12,7 @@ describe('InterviewController', () => {
       controllers: [InterviewController],
       providers: [
         { provide: InterviewService, useValue: {} },
-        { provide: JwtService, useValue: { verifyAsync: jest.fn() } },
+        { provide: JwtService, useValue: { verifyAsync: vi.fn() } },
       ],
     }).compile();
 

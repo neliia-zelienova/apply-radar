@@ -69,6 +69,14 @@ const Shell = ({ radarEffects }: { radarEffects: boolean }) => {
               path="extension"
               element={<ContentPage key="extension" slug="extension" fallbackTitle="Extension" />}
             />
+            <Route
+              path="privacy"
+              element={<ContentPage key="privacy" slug="privacy" fallbackTitle="Privacy Policy" />}
+            />
+            <Route
+              path="terms"
+              element={<ContentPage key="terms" slug="terms" fallbackTitle="Terms of Service" />}
+            />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>
