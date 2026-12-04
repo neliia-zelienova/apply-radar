@@ -11,6 +11,9 @@ import { UpdateJobSearchDto } from './dto/update-job-search.dto';
 
 type Db = PrismaService | Prisma.TransactionClient;
 
+/** Stands for the user's current search where an id is expected. */
+export const CURRENT_JOB_SEARCH = 'current';
+
 const isUniqueViolation = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError &&
   error.code === 'P2002';
@@ -41,7 +44,9 @@ export class JobSearchService {
 
   /** The user's searches, newest first (the current one included). */
   async findAll(userId: string): Promise<JobSearch[]> {
-    await this.currentId(userId);
+    const currentId = await this.currentId(userId);
+    // So the counts match what the lists show.
+    await this.attachUnassigned(this.prisma, userId, currentId);
     const rows = await this.prisma.jobSearches.findMany({
       where: { userId },
       include: withCount,
@@ -81,6 +86,13 @@ export class JobSearchService {
   async start(userId: string, body: StartJobSearchDto): Promise<JobSearch> {
     try {
       const row = await this.prisma.$transaction(async (tx) => {
+        const ending = await tx.jobSearches.findFirst({
+          where: { userId, endedAt: null },
+          select: { id: true },
+        });
+        // Applications without a search are shown as the current one's: they
+        // stay with it, instead of following into the new search.
+        if (ending) await this.attachUnassigned(tx, userId, ending.id);
         await tx.jobSearches.updateMany({
           where: { userId, endedAt: null },
           data: { endedAt: new Date(), outcome: body.outcome ?? null },
@@ -109,12 +121,29 @@ export class JobSearchService {
     const row = await this.prisma.jobSearches.update({
       where: { id },
       data: {
-        ...(body.name !== undefined && { name: body.name }),
+        // Null counts as not sent (name can't be null); null outcome clears it.
+        ...(body.name != null && { name: body.name }),
         ...(body.outcome !== undefined && { outcome: body.outcome }),
       },
       include: withCount,
     });
     return toJobSearch(row);
+  }
+
+  /**
+   * Puts the user's applications that have no search into `jobSearchId`. They
+   * come from an older API version during a deploy (or a deleted search); the
+   * "current" list shows them, but no search counts them.
+   */
+  private async attachUnassigned(
+    db: Db,
+    userId: string,
+    jobSearchId: string,
+  ): Promise<void> {
+    await db.applications.updateMany({
+      where: { jobSearchId: null, userApplications: { some: { userId } } },
+      data: { jobSearchId },
+    });
   }
 
   /** 404s unless the search exists and is the user's. */

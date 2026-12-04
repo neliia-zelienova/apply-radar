@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObjec
 import { CornerUpLeft, Plus, RefreshCw } from "lucide-react";
 import {
   APPLICATION_STATUSES,
+  CURRENT_JOB_SEARCH,
   createRemoteRepository,
   type ApplicationSortField,
   type ApplicationStatus,
@@ -259,11 +260,13 @@ export const Dashboard = ({
     setListVersion((v) => v + 1);
   };
 
-  // Viewing a past search: rows can go back to the current one.
+  // Viewing a past search: rows can go back to the current one. "current" is
+  // resolved by the API, so it's right even if a search was started elsewhere.
   const moveToCurrent = async (id: string) => {
-    const target = jobSearches.current;
-    if (!target) return;
-    const moved = await store.updateApplication(id, (app) => ({ ...app, jobSearchId: target.id }));
+    const moved = await store.updateApplication(id, (app) => ({
+      ...app,
+      jobSearchId: CURRENT_JOB_SEARCH,
+    }));
     if (moved) {
       // It no longer belongs to the search shown.
       await store.reload();
@@ -568,7 +571,7 @@ export const Dashboard = ({
                     : undefined
                 }
                 rowActions={
-                  viewing && jobSearches.current
+                  viewing
                     ? (app) => [
                         {
                           label: "Move to current search",

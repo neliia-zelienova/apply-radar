@@ -15,7 +15,10 @@ import {
   PaginationResultDto,
 } from 'src/common';
 import { AiService } from './ai.service';
-import { JobSearchService } from 'src/job-search/job-search.service';
+import {
+  CURRENT_JOB_SEARCH,
+  JobSearchService,
+} from 'src/job-search/job-search.service';
 import { ParseApplicationFromTextDto } from './dto/parse-application-from-text.dto';
 import {
   ApplicationResult,
@@ -255,10 +258,12 @@ export class ApplicationService {
   ): Promise<Application> {
     await this.assertOwned(id, userId);
     const { interviews, ...fields } = body;
-    // Moving it to another search ("Move to current search"): must be the user's.
-    if (fields.jobSearchId !== undefined) {
-      await this.jobSearchService.assertOwned(userId, fields.jobSearchId);
-    }
+    // Moving it to another search ("Move to current search"): the user's own,
+    // or "current". Null counts as not sent.
+    const jobSearchId =
+      fields.jobSearchId == null
+        ? undefined
+        : await this.resolveJobSearch(userId, fields.jobSearchId);
 
     await this.prisma.$transaction(async (tx) => {
       // The status before this update, to record a change (only when it differs).
@@ -271,7 +276,7 @@ export class ApplicationService {
           : null;
       await tx.applications.update({
         where: { id },
-        data: this.toApplicationData(fields),
+        data: this.toApplicationData({ ...fields, jobSearchId }),
       });
       if (
         before &&
@@ -322,12 +327,17 @@ export class ApplicationService {
     });
   }
 
-  /** The given job search if it's the user's (else 404), otherwise the current one. */
+  /**
+   * The given job search if it's the user's (else 404); the current one when
+   * none is given (or null) or for "current". "current" is resolved here, not
+   * by the client, so a client that missed a new search can't move an
+   * application into the one that just ended.
+   */
   private async resolveJobSearch(
     userId: string,
-    jobSearchId: string | undefined,
+    jobSearchId: string | null | undefined,
   ): Promise<string> {
-    if (jobSearchId === undefined) {
+    if (jobSearchId == null || jobSearchId === CURRENT_JOB_SEARCH) {
       return this.jobSearchService.currentId(userId);
     }
     await this.jobSearchService.assertOwned(userId, jobSearchId);
@@ -336,15 +346,16 @@ export class ApplicationService {
 
   /**
    * Which applications a list shows: the current search (default; also those
-   * without a search, saved by an older API version during a deploy), every
-   * search ("all"), or one search by id.
+   * without a search, saved by an older API version during a deploy, until
+   * JobSearchService attaches them to one), every search ("all"), or one
+   * search by id.
    */
   private async jobSearchFilter(
     userId: string,
     jobSearch: string,
   ): Promise<Prisma.ApplicationsWhereInput> {
     if (jobSearch === 'all') return {};
-    if (jobSearch === 'current') {
+    if (jobSearch === CURRENT_JOB_SEARCH) {
       const currentId = await this.jobSearchService.currentId(userId);
       return { OR: [{ jobSearchId: currentId }, { jobSearchId: null }] };
     }

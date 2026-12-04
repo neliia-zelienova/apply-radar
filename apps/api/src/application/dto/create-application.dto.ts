@@ -27,6 +27,10 @@ const trim = ({ value }: { value: unknown }) =>
 // contain brackets, pipes etc. ("Salary | Remote", "[referral]").
 const SAFE_NAME = /^[^<>{}[\]\\|`]*$/;
 
+// A job search id (UUID), or "current" for the user's current search.
+const JOB_SEARCH_REF =
+  /^(current|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
 export class CreateApplicationDto {
   @ApiProperty({
     description:
@@ -98,11 +102,14 @@ export class CreateApplicationDto {
 
   @ApiProperty({
     description:
-      'Job search it belongs to. Omitted on create: the current search. ' +
+      'Job search it belongs to: an id, or "current" for the current one ' +
+      '(resolved by the API). Omitted on create: the current search. ' +
       'On update: moves it (e.g. "Move to current search").',
     required: false,
   })
-  @IsUUID()
+  @Matches(JOB_SEARCH_REF, {
+    message: 'jobSearchId must be a job search id or "current"',
+  })
   @IsOptional()
   jobSearchId?: string;
 

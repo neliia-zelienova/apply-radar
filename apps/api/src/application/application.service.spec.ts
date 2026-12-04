@@ -289,6 +289,50 @@ describe('ApplicationService', () => {
       });
     });
 
+    it('moves an application to "current": resolved by the API, not the client', async () => {
+      prisma.userApplications.findUnique.mockResolvedValue({});
+
+      await service.update(APP_ID, 'user-1', { jobSearchId: 'current' });
+
+      expect(jobSearches.currentId).toHaveBeenCalledWith('user-1');
+      expect(jobSearches.assertOwned).not.toHaveBeenCalled();
+      expect(prisma.applications.update).toHaveBeenCalledWith({
+        where: { id: APP_ID },
+        data: { jobSearch: { connect: { id: SEARCH_ID } } },
+      });
+    });
+
+    it("doesn't move an application to someone else's search", async () => {
+      prisma.userApplications.findUnique.mockResolvedValue({});
+      jobSearches.assertOwned.mockRejectedValue(new NotFoundException());
+
+      await expect(
+        service.update(APP_ID, 'user-1', { jobSearchId: OTHER_SEARCH_ID }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(prisma.applications.update).not.toHaveBeenCalled();
+    });
+
+    it('treats a null jobSearchId as not sent (no 500)', async () => {
+      prisma.userApplications.findUnique.mockResolvedValue({});
+      prisma.applications.findUnique.mockResolvedValue(null);
+      prisma.applications.create.mockResolvedValue({ id: APP_ID });
+      const nullSearch = { jobSearchId: null as unknown as string };
+
+      await service.update(APP_ID, 'user-1', { favorite: true, ...nullSearch });
+      expect(prisma.applications.update).toHaveBeenCalledWith({
+        where: { id: APP_ID },
+        data: { favorite: true },
+      });
+
+      await service.create('user-1', { name: 'IKEA', ...nullSearch });
+      expect(jobSearches.assertOwned).not.toHaveBeenCalled();
+      expect(prisma.applications.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          jobSearch: { connect: { id: SEARCH_ID } },
+        }) as unknown,
+      });
+    });
+
     it("doesn't touch the search when the update doesn't mention it", async () => {
       prisma.userApplications.findUnique.mockResolvedValue({});
 

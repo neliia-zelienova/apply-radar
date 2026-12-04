@@ -30,5 +30,12 @@ export interface JobSearch {
   applicationCount: number;
 }
 
+/**
+ * Stands for the user's current search where an id is expected, e.g. moving
+ * an application (`jobSearchId: "current"`). The API resolves it, so it's
+ * right even when the client missed a search started elsewhere.
+ */
+export const CURRENT_JOB_SEARCH = "current";
+
 /** Which applications a list returns: the current search, every search, or one by id. */
 export type JobSearchScope = "current" | "all" | (string & {});

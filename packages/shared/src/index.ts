@@ -17,6 +17,7 @@ export {
   type Interview,
 } from "./types/application";
 export {
+  CURRENT_JOB_SEARCH,
   JobSearchOutcome,
   type JobSearch,
   type JobSearchScope,

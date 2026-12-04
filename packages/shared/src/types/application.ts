@@ -63,7 +63,8 @@ export interface Application {
   favorite?: boolean;
   /**
    * The job search it belongs to (signed-in users; set by the API). Absent for
-   * device-only data and older data.
+   * device-only data and older data. When saving, it may be
+   * CURRENT_JOB_SEARCH ("current") to move it to the current search.
    */
   jobSearchId?: string;
 }

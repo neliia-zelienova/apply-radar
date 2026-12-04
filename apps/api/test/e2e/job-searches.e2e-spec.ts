@@ -127,6 +127,84 @@ describe('Job searches API (e2e)', () => {
     expect(await listNames(ann)).toEqual(['IKEA']);
   });
 
+  it('moves to "current": the actual current search, even for a client that missed a new one', async () => {
+    const old = await createApp(ann, { name: 'IKEA', url: '' });
+    // The client still thinks this is current...
+    const stale = await startSearch(ann);
+    // ...but another tab or device starts yet another search.
+    const actual = await startSearch(ann);
+    expect(actual.id).not.toBe(stale.id);
+
+    const moved = await request(e2e.http)
+      .patch(`/api/application/${old.id}`)
+      .set(ann)
+      .send({ jobSearchId: 'current' })
+      .expect(200);
+    expect((moved.body as Application).jobSearchId).toBe(actual.id);
+    expect(await listNames(ann)).toEqual(['IKEA']);
+  });
+
+  it('keeps applications without a search with the search they were shown in', async () => {
+    const [first] = await searches(ann);
+    const app = await createApp(ann, { name: 'IKEA', url: '' });
+    // As saved by an older API version during a deploy.
+    const orphan = await createApp(ann, { name: 'ASML', url: '' });
+    await e2e.prisma.applications.update({
+      where: { id: orphan.id },
+      data: { jobSearchId: null },
+    });
+    expect(await listNames(ann)).toEqual(['ASML', 'IKEA']);
+
+    // Listing the searches attaches it, so the count matches the list.
+    expect(await searches(ann)).toEqual([
+      expect.objectContaining({ id: first.id, applicationCount: 2 }),
+    ]);
+
+    // Another one appears; starting a new search keeps it in the old one.
+    await e2e.prisma.applications.update({
+      where: { id: app.id },
+      data: { jobSearchId: null },
+    });
+    const second = await startSearch(ann);
+    expect(await listNames(ann)).toEqual([]);
+    expect(await listNames(ann, `?jobSearch=${first.id}`)).toEqual([
+      'ASML',
+      'IKEA',
+    ]);
+    expect(await searches(ann)).toEqual([
+      expect.objectContaining({ id: second.id, applicationCount: 0 }),
+      expect.objectContaining({ id: first.id, applicationCount: 2 }),
+    ]);
+  });
+
+  it('treats null as not sent instead of failing (no 500)', async () => {
+    const [current] = await searches(ann);
+    await request(e2e.http)
+      .patch(`/api/job-search/${current.id}`)
+      .set(ann)
+      .send({ name: 'Spring' })
+      .expect(200);
+    const renamed = await request(e2e.http)
+      .patch(`/api/job-search/${current.id}`)
+      .set(ann)
+      .send({ name: null })
+      .expect(200);
+    expect((renamed.body as JobSearch).name).toBe('Spring');
+
+    const app = await createApp(ann, {
+      name: 'IKEA',
+      url: '',
+      jobSearchId: null,
+    });
+    expect(app.jobSearchId).toBe(current.id);
+    const updated = await request(e2e.http)
+      .patch(`/api/application/${app.id}`)
+      .set(ann)
+      .send({ jobSearchId: null, favorite: true })
+      .expect(200);
+    expect((updated.body as Application).jobSearchId).toBe(current.id);
+  });
+
   it("keeps searches private: no one else's search for create, move, list or rename", async () => {
     const [annsSearch] = await searches(ann);
     const bobsApp = await createApp(bob, { name: 'Philips', url: '' });

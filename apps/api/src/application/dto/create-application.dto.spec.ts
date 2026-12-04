@@ -85,4 +85,20 @@ describe('CreateApplicationDto validation', () => {
     });
     expect(dto).toEqual({ favorite: true });
   });
+
+  it('jobSearchId: a search id or "current", nothing else', async () => {
+    const id = '3c2b1a09-8f7e-4d6c-9b5a-4f3e2d1c0b9a';
+    await expect(
+      validate(UpdateApplicationDto, { jobSearchId: id }),
+    ).resolves.toEqual({ jobSearchId: id });
+    await expect(
+      validate(UpdateApplicationDto, { jobSearchId: 'current' }),
+    ).resolves.toEqual({ jobSearchId: 'current' });
+    await expect(
+      validate(UpdateApplicationDto, { jobSearchId: 'all' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      validate(CreateApplicationDto, { name: 'IKEA', jobSearchId: 42 }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
 });
