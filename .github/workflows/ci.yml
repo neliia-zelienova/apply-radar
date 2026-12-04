@@ -153,3 +153,18 @@ jobs:
 
       - name: Deploy to Cloud Run
         run: gcloud run deploy --project "${{ vars.GCP_PROJECT_ID }}" api --image "$IMAGE" --region europe-west4 --quiet
+
+      - name: Build web app
+        env:
+          VITE_API_URL: /api
+          VITE_GOOGLE_OAUTH_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_CLIENT_ID }}
+          VITE_CHROME_WEB_STORE_URL: ${{ vars.CHROME_WEB_STORE_URL }}
+          VITE_EDGE_ADDONS_URL: ${{ vars.EDGE_ADDONS_URL }}
+        run: |
+          pnpm install --frozen-lockfile --filter apply-radar-web...
+          pnpm --filter apply-radar-web build
+
+      - name: Deploy web to Firebase Hosting
+        working-directory: apps/web
+        run: npx --yes firebase-tools@15.38.1 deploy --only hosting --project "${{ vars.GCP_PROJECT_ID }}" --non-interactive
+        

@@ -6,6 +6,11 @@ terraform {
       source  = "hashicorp/google"
       version = "8.12.0"
     }
+
+    google-beta = {
+      source  = "hashicorp/google-beta"
+      version = "8.12.0"
+    }
   }
 
   # Specify where to stores Terraform state data files (Google Cloud Storage in this case)
@@ -21,6 +26,11 @@ provider "google" {
   region  = var.region
 }
 
+provider "google-beta" {
+  project = var.project
+  region  = var.region
+}
+
 # Enable required API services for the project
 locals {
   services = toset(["artifactregistry.googleapis.com",
@@ -28,7 +38,7 @@ locals {
     "run.googleapis.com",
     "iam.googleapis.com",
     "iamcredentials.googleapis.com",
-  "sts.googleapis.com", ])
+  "sts.googleapis.com", "firebase.googleapis.com", "firebasehosting.googleapis.com"])
 }
 
 resource "google_project_service" "services" {
@@ -201,6 +211,11 @@ resource "google_cloud_run_v2_service" "app" {
         name  = "CORS_ORIGINS"
         value = join(",", var.cors_origins)
       }
+
+      env {
+        name  = "REFRESH_COOKIE_NAME"
+        value = "__session"
+      }
     }
 
   }
@@ -294,4 +309,30 @@ resource "google_secret_manager_secret_iam_member" "github_actions_db_url" {
   secret_id = google_secret_manager_secret.db_url.secret_id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.github_actions.email}"
+}
+
+resource "google_firebase_project" "default" {
+  provider   = google-beta
+  project    = var.project
+  depends_on = [google_project_service.services]
+}
+
+resource "google_firebase_hosting_site" "default" {
+  provider = google-beta
+  project  = google_firebase_project.default.project
+  site_id  = "apply-radar"
+}
+
+# Grant GH actions service account Firebase Hosting admin role
+resource "google_project_iam_member" "github_actions_fb_admin" {
+  project = google_firebase_project.default.project
+  role    = "roles/firebasehosting.admin"
+  member  = "serviceAccount:${google_service_account.github_actions.email}"
+}
+
+# Grant GH actions service account Service Usage Consumer role
+resource "google_project_iam_member" "github_actions_service_usage_consumer" {
+  project = google_firebase_project.default.project
+  role    = "roles/serviceusage.serviceUsageConsumer"
+  member  = "serviceAccount:${google_service_account.github_actions.email}"
 }

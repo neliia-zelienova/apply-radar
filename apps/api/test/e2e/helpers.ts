@@ -116,7 +116,7 @@ export const signIn = async (
   sub: string,
 ): Promise<{ accessToken: string; cookie: string; res: request.Response }> => {
   const res = await request(http)
-    .post('/auth/google')
+    .post('/api/auth/google')
     .send({ idToken: googleToken(sub) })
     .expect(201);
   const body = res.body as { access_token: string };

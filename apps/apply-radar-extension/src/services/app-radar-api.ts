@@ -12,7 +12,7 @@ if (!API_URL) {
       "Missing VITE_API_URL.",
       "Requests would otherwise go to the extension origin, leading to confusing failures.",
       "Fix:",
-      "- add VITE_API_URL to apps/apply-radar-extension/.env (e.g. http://localhost:3010)",
+      "- add VITE_API_URL to apps/apply-radar-extension/.env (e.g. http://localhost:3010/api)",
       "- restart the dev server / rebuild the extension",
     ].join("\n"),
   );
