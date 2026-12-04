@@ -5,6 +5,7 @@ import {
   type ApplicationStatus,
 } from "@apply-radar/shared";
 import {
+  ApplicationForm,
   ApplicationList,
   ApplicationsToolbar,
   SortMenu,
@@ -35,6 +36,8 @@ export const ApplicationsView = ({
 }) => {
   const [hidden, setHidden] = useState<ReadonlySet<ApplicationStatus>>(new Set());
   const [showArchived, setShowArchived] = useState(false);
+  // "Add one here" in the empty list: a key while its form is open, else 0.
+  const [addingFromEmpty, setAddingFromEmpty] = useState(0);
 
   const toggleStatus = (status: ApplicationStatus) =>
     setHidden((prev) => {
@@ -62,7 +65,11 @@ export const ApplicationsView = ({
     store.allApplications.length === 0
       ? { title: "No applications yet", hint: "Add one with the buttons above." }
       : needle
-        ? { title: `No results for “${search.trim()}”`, hint: "Try another company name." }
+        ? {
+            title: `Nothing on the radar under “${search.trim()}”`,
+            hint: "Try another company name, or clear the search.",
+            radarOn: true,
+          }
         : // Only archived ones left, and they're hidden: no status chip would help.
           !showArchived && store.allApplications.every((a) => a.archived)
           ? { title: "Everything is archived", hint: "Show archived applications with the Archived chip above." }
@@ -96,7 +103,23 @@ export const ApplicationsView = ({
         }
         onDelete={(id) => void store.deleteApplication(id)}
         emptyMessage={emptyMessage}
+        onAddApplication={
+          store.allApplications.length === 0 ? () => setAddingFromEmpty(Date.now()) : undefined
+        }
       />
+      {/* "Add one here" in the empty list. */}
+      {addingFromEmpty > 0 && (
+        <ApplicationForm
+          key={addingFromEmpty}
+          externalOpen
+          onSave={async (app) => {
+            const saved = await store.createApplication(app);
+            if (saved) setAddingFromEmpty(0);
+            return saved;
+          }}
+          onCancel={() => setAddingFromEmpty(0)}
+        />
+      )}
     </main>
   );
 };

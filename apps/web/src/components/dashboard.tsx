@@ -208,6 +208,8 @@ export const Dashboard = ({
   const viewing = viewingId
     ? (jobSearches.searches.find((s) => s.id === viewingId) ?? null)
     : null;
+  // "Add one here" in the empty list: a key while its form is open, else 0.
+  const [addingFromEmpty, setAddingFromEmpty] = useState(0);
   // Bumped after starting a new search, so the list loads again.
   const [listVersion, setListVersion] = useState(0);
   // A new repository per search (and version): the store clears and reloads.
@@ -332,7 +334,11 @@ export const Dashboard = ({
         ? { title: "No applications in this search", hint: "Go back to your current search above." }
         : { title: "No applications yet", hint: "Add one with the buttons above, or from the extension." }
       : needle
-        ? { title: `No results for “${search.trim()}”`, hint: "Try another company name." }
+        ? {
+            title: `Nothing on the radar under “${search.trim()}”`,
+            hint: "Try another company name, or clear the search.",
+            radarOn: true,
+          }
         : // Only archived ones left, and they're hidden: no status chip would help.
           !showArchived && store.allApplications.every((a) => a.archived)
           ? { title: "Everything is archived", hint: "Show archived applications with the Archived chip above." }
@@ -556,6 +562,11 @@ export const Dashboard = ({
                   void store.updateApplication(id, (app) => ({ ...app, archived }))
                 }
                 onDelete={(id) => void store.deleteApplication(id)}
+                onAddApplication={
+                  !viewing && store.allApplications.length === 0
+                    ? () => setAddingFromEmpty(Date.now())
+                    : undefined
+                }
                 rowActions={
                   viewing && jobSearches.current
                     ? (app) => [
@@ -581,6 +592,19 @@ export const Dashboard = ({
         </div>
         <SiteFooter ref={footerRef} />
       </div>
+
+      {addingFromEmpty > 0 && (
+        <ApplicationForm
+          key={addingFromEmpty}
+          externalOpen
+          onSave={async (app) => {
+            const saved = await store.createApplication(app);
+            if (saved) setAddingFromEmpty(0);
+            return saved;
+          }}
+          onCancel={() => setAddingFromEmpty(0)}
+        />
+      )}
     </>
   );
 };
