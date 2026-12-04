@@ -91,8 +91,6 @@ export async function getGoogleAccessTokenViaIdentity(): Promise<string> {
     `&scope=${scope}` +
     `&prompt=select_account`;
 
-  console.log("[oauth] launchWebAuthFlow authUrl (sans token):", authUrl);
-
   const responseUrl = await new Promise<string>((resolve, reject) => {
     identity.launchWebAuthFlow(
       { url: authUrl, interactive: true },

@@ -1,6 +1,23 @@
-# apply-radar
+# Apply Radar
 
-Monorepo for Apply Radar.
+**Every application. Always on the radar.**
+
+Apply Radar keeps all your job applications on one screen, so you always know what's waiting for a
+reply, which interviews are coming up and what you can let go. It's a free Chrome extension and a web
+dashboard at [apply-radar.web.app](https://apply-radar.web.app).
+
+- **Add jobs in one click:** "From this page" (or right-click → **Add this job to Apply Radar**) fills in
+  company, position and location from the job posting you're viewing. Signed-in users also get AI
+  suggestions and a one-line summary.
+- **Follow every application:** statuses (Applied, Interview, Offer, Rejected), reminders when there's
+  no reply, interviews with dates, links and notes, favourites, search and an archive.
+- **Your data, your choice:** keep everything on your device, or sign in with Google to use the same
+  applications in the extension and the web dashboard.
+- No ads, no analytics. [Privacy policy](https://apply-radar.web.app/privacy) ·
+  [Terms](https://apply-radar.web.app/terms)
+
+This repository is the monorepo for all of it: the API, the extension, the web app and their shared
+packages (see [Apps](#apps) and [Shared code](#shared-code)).
 
 ## Package manager
 
@@ -81,14 +98,17 @@ so in production the web app and the API share one origin:
   (`chrome-extension://<id>`).
 - Hosting drops every request cookie except one named `__session`, so production sets
   `REFRESH_COOKIE_NAME=__session` on the API (Terraform, `infra/main.tf`).
-- The production web build uses `VITE_API_URL=/api`. The production extension build uses
-  `VITE_API_URL=https://<site>.web.app/api` and `VITE_WEB_APP_URL=https://<site>.web.app`.
+- The production web build uses `VITE_API_URL=/api`. The store build of the extension uses
+  `VITE_API_URL=https://<site>.web.app/api` and `VITE_WEB_APP_URL=https://<site>.web.app`
+  (see "Extension: store build" below).
 - Every other path (`/dashboard`, `/about`, `/oauth2`, …) gets `index.html`, because the web app is a
   single-page app. Vite's dev server and `vite preview` do the same locally.
 - Requests from Hosting to Cloud Run time out after 60 seconds.
 
-CI deploys the API first and then the web app (`firebase deploy --only hosting`), on every push to
-`main`. To try the Hosting rules locally: `pnpm --filter apply-radar-web build`, then
+On a push to `main`, CI deploys only what changed: the API when `apps/api`, the `Dockerfile` or the
+lockfile changed, and the web app (`firebase deploy --only hosting`) when `apps/web`, `packages/shared`,
+`packages/ui` or the lockfile changed. When both changed, the API goes first, and the web app isn't
+deployed if the API deploy failed. **Run workflow** (GitHub Actions → CI) on `main` deploys both. To try the Hosting rules locally: `pnpm --filter apply-radar-web build`, then
 `npx firebase-tools emulators:start --only hosting` from `apps/web`.
 
 ### Editing the public pages (no deploy)
@@ -125,7 +145,7 @@ until you review it and press Save.
   side panel the extension asks once per site.
 - Company, position, employment type and location come from the page's schema.org `JobPosting` data when
   it has one, otherwise from the title and text.
-- If the API has `ANTHROPIC_API_KEY` set (model `claude-haiku-4-5` by default, `ANTHROPIC_MODEL` to change),
+- If the API has `ANTHROPIC_API_KEY` set (model `claude-haiku-5-5` by default, `ANTHROPIC_MODEL` to change),
   signed-in users also get a one-line summary and better guesses for missing fields. Without a key this step
   is skipped.
 - Notes end with the work mode / employment type / location line and "Added from link".
@@ -133,6 +153,41 @@ until you review it and press Save.
 End-to-end check (built extension in Chromium, mocked API, local test pages):
 `pnpm --filter apply-radar-extension build && pnpm --filter apply-radar-extension test:e2e`
 (first time: `npx playwright install chromium`).
+
+### Extension: store build
+
+`public/manifest.json` lists no hosts. The build adds the two it needs to `host_permissions` in
+`dist/manifest.json`: the API's host (from `VITE_API_URL`) and the web app's host (from
+`VITE_WEB_APP_URL`, which also gets the marker content script). A local build therefore only gets
+`http://localhost/*`, and the store build only the production host, so the store review has no
+localhost or Google hosts to ask about. Sign-in uses `chrome.identity.launchWebAuthFlow`, which needs no
+host permissions.
+
+The store build is the normal build in Vite's `store` mode (`build:store`), which reads the production
+URLs from `apps/apply-radar-extension/.env.store`. That file is gitignored, so create it once with:
+
+```
+VITE_API_URL=https://<site>.web.app/api
+VITE_WEB_APP_URL=https://<site>.web.app
+```
+
+Vite loads the regular env file first and `.env.store` on top, so `VITE_GOOGLE_OAUTH_CLIENT_ID` still comes
+from your local env (production uses the same Web client). Plain `build` and `local` never read
+`.env.store`, so they keep using localhost. In CI there's no file: the same variables are set in the
+workflow step's `env:`, which Vite reads as well.
+
+```bash
+pnpm --filter apply-radar-extension build:store
+jq .host_permissions apps/apply-radar-extension/dist/manifest.json   # ["https://<site>.web.app/*"]
+(cd apps/apply-radar-extension/dist && zip -r ../apply-radar-extension.zip .)
+```
+
+- Raise `version` in `public/manifest.json` for every upload; the store rejects a version it has seen.
+- The store assigns the extension ID on the first upload. Add `https://<id>.chromiumapp.org/oauth2` to the
+  OAuth client's redirect URIs and `chrome-extension://<id>` to `cors_origins` (Terraform). The build
+  doesn't contain the ID, so no rebuild is needed.
+- `build:store` writes to the same `dist` folder. Run `build` (or `local`) before loading `dist` unpacked
+  again, or the unpacked extension keeps calling production.
 
 ### Filtering (run a single package)
 
