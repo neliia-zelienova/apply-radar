@@ -2,6 +2,8 @@ import { createContext, useContext } from "react";
 
 interface AuthContextType {
   authType: "google" | "local" | null;
+  /** False until the saved session has been read on open (show loading, not the login screen). */
+  checked: boolean;
   userId: string;
   email: string;
   name: string;
