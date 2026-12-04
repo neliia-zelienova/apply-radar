@@ -308,6 +308,18 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   }
 }
 
+/* Loading placeholder (ApplicationListSkeleton): hidden for the first 300ms, so a
+   fast load shows nothing, then fades in. Opacity only, so it stays on with
+   prefers-reduced-motion (the rows' pulse is motion-safe only). */
+.list-skeleton {
+  animation: list-skeleton-in 200ms ease-out 300ms both;
+}
+@keyframes list-skeleton-in {
+  from {
+    opacity: 0;
+  }
+}
+
 /* -----------------------------------------------------------
    HEADER RADAR (logo + background sweep)
    Subtle on purpose; disabled for prefers-reduced-motion.
