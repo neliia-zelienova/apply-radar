@@ -7,6 +7,8 @@ const LINKS = [
   { to: "/extension", label: "Extension" },
   { to: "/about", label: "About" },
   { to: "/dashboard", label: "Dashboard" },
+  { to: "/privacy", label: "Privacy" },
+  { to: "/terms", label: "Terms" },
 ] as const;
 
 export const SiteFooter = ({ ref }: { ref?: Ref<HTMLElement> }) => (

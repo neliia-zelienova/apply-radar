@@ -50,7 +50,7 @@ pnpm dev:web
 | --- | --- |
 | `apps/api` | NestJS + Prisma (PostgreSQL/Neon). Google sign-in, JWT access token + HttpOnly refresh cookie. All `/application`, `/interview`, `/users` routes require `Authorization: Bearer <token>`; `GET /pages/:slug` (public page text) doesn't. |
 | `apps/apply-radar-extension` | Chrome extension. **Signed in with Google**: reads/writes the account via the API (applications saved "device only" are copied to the account once, on first sign-in). **Device only**: data stays in `chrome.storage`. |
-| `apps/web` | Public pages (`/` home, `/about`, `/extension`) and the dashboard at `/dashboard` for signed-in users — the same applications as the extension, in a wider layout: an overview with a small radar (stage by distance from the center, time since applying clockwise; click a blip to open it in the list) and the stats, above the list. |
+| `apps/web` | Public pages (`/` home, `/about`, `/extension`, `/privacy`, `/terms`) and the dashboard at `/dashboard` for signed-in users — the same applications as the extension, in a wider layout: an overview with a small radar (stage by distance from the center, time since applying clockwise; click a blip to open it in the list) and the stats, above the list. |
 
 ### Web dashboard setup
 
@@ -74,7 +74,7 @@ Hosting: the web app is a single-page app, so the server must answer every path 
 
 ### Editing the public pages (no deploy)
 
-The text of `/about` and `/extension` lives in the `pages` table as Markdown (`slug`, `title`, `body`).
+The text of `/about`, `/extension`, `/privacy` and `/terms` lives in the `pages` table as Markdown (`slug`, `title`, `body`).
 Edit it in the Neon SQL editor or Prisma Studio (`pnpm --filter api exec prisma studio`);
 the API caches each page for 60 seconds, and browsers for another 60, so a change shows up within
 about two minutes. Raw HTML in the Markdown is shown as text; links starting with `/` stay in the app.
@@ -90,6 +90,10 @@ $md$ WHERE slug = 'about';
 
 A new page is one row (`INSERT INTO pages (slug, title, body) VALUES (...)`) plus a route in
 `apps/web/src/App.tsx`.
+
+`/privacy` and `/terms` are the privacy policy and terms of service the Google OAuth consent screen
+and the Chrome Web Store link to (the footer links them on every public page). When you change what
+data the app collects or where it's sent, update `/privacy` and its "Last updated" date.
 
 ### Add an application from a job page (extension)
 
