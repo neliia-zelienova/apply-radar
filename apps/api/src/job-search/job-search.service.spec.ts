@@ -1,0 +1,158 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import { Prisma } from 'src/generated/prisma/client';
+import { PrismaService } from 'src/prisma/prisma.service';
+import { JobSearchService } from './job-search.service';
+
+const uniqueViolation = () =>
+  new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+    code: 'P2002',
+    clientVersion: 'test',
+  });
+
+const row = (over: Record<string, unknown> = {}) => ({
+  id: 's1',
+  userId: 'user-1',
+  name: '',
+  startedAt: new Date('2026-12-01'),
+  endedAt: null,
+  outcome: null,
+  createdAt: new Date('2026-12-01'),
+  updatedAt: new Date('2026-12-01'),
+  _count: { applications: 3 },
+  ...over,
+});
+
+const createPrismaMock = () => {
+  const prisma = {
+    jobSearches: {
+      findFirst: vi.fn(),
+      findMany: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+    },
+    $transaction: vi.fn(),
+  };
+  prisma.$transaction.mockImplementation((fn: (tx: unknown) => unknown) =>
+    fn(prisma),
+  );
+  return prisma;
+};
+
+describe('JobSearchService', () => {
+  let prisma: ReturnType<typeof createPrismaMock>;
+  let service: JobSearchService;
+
+  beforeEach(() => {
+    prisma = createPrismaMock();
+    service = new JobSearchService(prisma as unknown as PrismaService);
+  });
+
+  describe('currentId', () => {
+    it('returns the current search', async () => {
+      prisma.jobSearches.findFirst.mockResolvedValue({ id: 's1' });
+      await expect(service.currentId('user-1')).resolves.toBe('s1');
+      expect(prisma.jobSearches.findFirst).toHaveBeenCalledWith({
+        where: { userId: 'user-1', endedAt: null },
+        select: { id: true },
+      });
+      expect(prisma.jobSearches.create).not.toHaveBeenCalled();
+    });
+
+    it('creates one for a user who has none', async () => {
+      prisma.jobSearches.findFirst.mockResolvedValue(null);
+      prisma.jobSearches.create.mockResolvedValue({ id: 's-new' });
+      await expect(service.currentId('user-1')).resolves.toBe('s-new');
+      expect(prisma.jobSearches.create).toHaveBeenCalledWith({
+        data: { userId: 'user-1' },
+        select: { id: true },
+      });
+    });
+
+    it('uses the one a parallel request just created', async () => {
+      prisma.jobSearches.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: 's-winner' });
+      prisma.jobSearches.create.mockRejectedValue(uniqueViolation());
+      await expect(service.currentId('user-1')).resolves.toBe('s-winner');
+    });
+  });
+
+  describe('start', () => {
+    it('ends the current search with the outcome and starts a new one', async () => {
+      prisma.jobSearches.create.mockResolvedValue(
+        row({ id: 's2', name: 'Spring', _count: { applications: 0 } }),
+      );
+
+      const result = await service.start('user-1', {
+        name: 'Spring',
+        outcome: 'PAUSED',
+      });
+
+      expect(prisma.jobSearches.updateMany).toHaveBeenCalledWith({
+        where: { userId: 'user-1', endedAt: null },
+        data: { endedAt: expect.any(Date) as unknown, outcome: 'PAUSED' },
+      });
+      expect(prisma.jobSearches.create).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { userId: 'user-1', name: 'Spring' } }),
+      );
+      expect(result).toEqual({
+        id: 's2',
+        name: 'Spring',
+        startedAt: new Date('2026-12-01'),
+        endedAt: null,
+        outcome: null,
+        applicationCount: 0,
+      });
+    });
+
+    it('409s when another start won the race', async () => {
+      prisma.jobSearches.create.mockRejectedValue(uniqueViolation());
+      await expect(service.start('user-1', {})).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+    });
+  });
+
+  describe('findAll', () => {
+    it('makes sure a current search exists, then lists newest first with counts', async () => {
+      prisma.jobSearches.findFirst.mockResolvedValue({ id: 's1' });
+      prisma.jobSearches.findMany.mockResolvedValue([row()]);
+
+      const result = await service.findAll('user-1');
+
+      expect(prisma.jobSearches.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId: 'user-1' },
+          orderBy: { startedAt: 'desc' },
+        }),
+      );
+      expect(result).toEqual([
+        expect.objectContaining({ applicationCount: 3 }),
+      ]);
+    });
+  });
+
+  describe('update and ownership', () => {
+    it("404s for someone else's search", async () => {
+      prisma.jobSearches.findFirst.mockResolvedValue(null);
+      await expect(
+        service.update('user-1', 's-other', { name: 'x' }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(prisma.jobSearches.update).not.toHaveBeenCalled();
+    });
+
+    it('updates only the fields sent', async () => {
+      prisma.jobSearches.findFirst.mockResolvedValue({ id: 's1' });
+      prisma.jobSearches.update.mockResolvedValue(row({ name: 'Renamed' }));
+      await service.update('user-1', 's1', { name: 'Renamed' });
+      expect(prisma.jobSearches.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 's1' },
+          data: { name: 'Renamed' },
+        }),
+      );
+    });
+  });
+});

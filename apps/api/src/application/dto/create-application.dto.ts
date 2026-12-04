@@ -97,6 +97,16 @@ export class CreateApplicationDto {
   url?: string;
 
   @ApiProperty({
+    description:
+      'Job search it belongs to. Omitted on create: the current search. ' +
+      'On update: moves it (e.g. "Move to current search").',
+    required: false,
+  })
+  @IsUUID()
+  @IsOptional()
+  jobSearchId?: string;
+
+  @ApiProperty({
     description: 'The notes of the application',
     example: 'Referral from Anna',
     required: false,
