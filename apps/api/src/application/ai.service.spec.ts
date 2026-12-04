@@ -44,7 +44,7 @@ describe('AiService.parseJobPostingPage', () => {
     expect(parse).not.toHaveBeenCalled();
   });
 
-  it('uses claude-haiku-4-5 by default and returns trimmed fields', async () => {
+  it('uses claude-haiku-5-5 by default and returns trimmed fields', async () => {
     const { service, parse } = setup();
     parse.mockResolvedValue(
       reply({
@@ -66,7 +66,7 @@ describe('AiService.parseJobPostingPage', () => {
       location: null,
       summary: 'Builds the checkout.',
     });
-    expect(parse.mock.calls[0][0]).toMatchObject({ model: 'claude-haiku-4-5' });
+    expect(parse.mock.calls[0][0]).toMatchObject({ model: 'claude-haiku-5-5' });
   });
 
   it('returns null when the page is not a job posting', async () => {
