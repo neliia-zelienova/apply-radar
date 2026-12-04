@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
-import { Plus, RefreshCw } from "lucide-react";
+import { CornerUpLeft, Plus, RefreshCw } from "lucide-react";
 import {
   APPLICATION_STATUSES,
   createRemoteRepository,
@@ -27,6 +27,9 @@ import { AccountMenu } from "./account-menu";
 import { AddByLinkButton } from "./add-by-link";
 import { BrandLink } from "./brand-link";
 import { GetExtensionButton } from "./get-extension-button";
+import { JobSearchMenu } from "./job-search-menu";
+import { searchTitle } from "../utils/job-search-labels";
+import { useJobSearches } from "../hooks/use-job-searches";
 import { OverviewCard, OverviewMini } from "./overview-card";
 import { SiteFooter } from "./site-footer";
 
@@ -199,7 +202,21 @@ export const Dashboard = ({
   const miniRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
 
-  const repository = useMemo(() => createRemoteRepository(api), []);
+  const jobSearches = useJobSearches();
+  // The job search shown: null = the current one.
+  const [viewingId, setViewingId] = useState<string | null>(null);
+  const viewing = viewingId
+    ? (jobSearches.searches.find((s) => s.id === viewingId) ?? null)
+    : null;
+  // Bumped after starting a new search, so the list loads again.
+  const [listVersion, setListVersion] = useState(0);
+  // A new repository per search (and version): the store clears and reloads.
+  const repository = useMemo(
+    () => createRemoteRepository(api, viewingId ?? "current"),
+    // listVersion: same scope ("current"), but a different search behind it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [viewingId, listVersion],
+  );
   const avatarStore = useMemo<AvatarStore>(
     () => ({ load: api.users.getAvatar, save: api.users.setAvatar }),
     [],
@@ -228,6 +245,29 @@ export const Dashboard = ({
   // A top taller than the screen (a full card on a small screen) sticks with its
   // bottom edge at the bottom of the screen, so all of it can be scrolled to.
   const stickyTop = Math.min(0, viewportHeight - topHeight);
+
+  const viewSearch = (id: string | null) => {
+    setRadarSelected(null);
+    setViewingId(id);
+  };
+
+  const startSearch = async (input: Parameters<typeof jobSearches.start>[0]) => {
+    await jobSearches.start(input);
+    viewSearch(null);
+    setListVersion((v) => v + 1);
+  };
+
+  // Viewing a past search: rows can go back to the current one.
+  const moveToCurrent = async (id: string) => {
+    const target = jobSearches.current;
+    if (!target) return;
+    const moved = await store.updateApplication(id, (app) => ({ ...app, jobSearchId: target.id }));
+    if (moved) {
+      // It no longer belongs to the search shown.
+      await store.reload();
+      void jobSearches.reload();
+    }
+  };
 
   const toggleStatus = (status: ApplicationStatus) =>
     setHidden((prev) => {
@@ -288,7 +328,9 @@ export const Dashboard = ({
   );
   const emptyMessage =
     store.allApplications.length === 0
-      ? { title: "No applications yet", hint: "Add one with the buttons above, or from the extension." }
+      ? viewing
+        ? { title: "No applications in this search", hint: "Go back to your current search above." }
+        : { title: "No applications yet", hint: "Add one with the buttons above, or from the extension." }
       : needle
         ? { title: `No results for “${search.trim()}”`, hint: "Try another company name." }
         : // Only archived ones left, and they're hidden: no status chip would help.
@@ -334,9 +376,14 @@ export const Dashboard = ({
                 <h1 className="text-xl font-semibold text-gray-900 dark:text-slate-100">
                   {profile.name ? `Hi, ${profile.name.split(" ")[0]}` : "Your applications"}
                 </h1>
-                <p className="text-sm text-gray-500 dark:text-slate-400">
-                  Synced with the Apply Radar extension.
-                </p>
+                <JobSearchMenu
+                  current={jobSearches.current}
+                  past={jobSearches.past}
+                  viewing={viewing}
+                  onView={(search) => viewSearch(search?.id ?? null)}
+                  onOpen={() => void jobSearches.reload()}
+                  onStart={startSearch}
+                />
               </div>
               <div data-radar-avoid className="flex flex-wrap items-center gap-2">
                 <Button
@@ -349,18 +396,38 @@ export const Dashboard = ({
                   {/* Phones: icon only, so the buttons fit on one line. */}
                   <span className="max-sm:hidden">Refresh</span>
                 </Button>
-                <AddByLinkButton onCreate={(app) => store.createApplication(app)} />
-                <ApplicationForm
-                  onSave={(app) => store.createApplication(app)}
-                  triggerComponent={
-                    <Button variant="primary" size="sm">
-                      <Plus className="h-4 w-4" />
-                      Add application
-                    </Button>
-                  }
-                />
+                {/* New applications go to the current search, so not while viewing a past one. */}
+                {!viewing && (
+                  <>
+                    <AddByLinkButton onCreate={(app) => store.createApplication(app)} />
+                    <ApplicationForm
+                      onSave={(app) => store.createApplication(app)}
+                      triggerComponent={
+                        <Button variant="primary" size="sm">
+                          <Plus className="h-4 w-4" />
+                          Add application
+                        </Button>
+                      }
+                    />
+                  </>
+                )}
               </div>
             </div>
+            {viewing && (
+              <div data-radar-avoid className="mt-3">
+                <StatusBanner
+                  tone="info"
+                  actions={
+                    <BannerAction onClick={() => viewSearch(null)}>
+                      Back to current search
+                    </BannerAction>
+                  }
+                >
+                  You're looking at a past search: {searchTitle(viewing)}. Changes are saved;
+                  use “Move to current search” in a row's menu to bring one back.
+                </StatusBanner>
+              </div>
+            )}
           </div>
         </div>
 
@@ -489,6 +556,17 @@ export const Dashboard = ({
                   void store.updateApplication(id, (app) => ({ ...app, archived }))
                 }
                 onDelete={(id) => void store.deleteApplication(id)}
+                rowActions={
+                  viewing && jobSearches.current
+                    ? (app) => [
+                        {
+                          label: "Move to current search",
+                          icon: CornerUpLeft,
+                          action: () => void moveToCurrent(app.id),
+                        },
+                      ]
+                    : undefined
+                }
                 emptyMessage={emptyMessage}
                 columns={false}
                 focus={focus}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import {
   Archive,
   ArchiveRestore,
@@ -288,12 +288,20 @@ const SectionLabel = ({ children }: { children: ReactNode }) => (
 
 /* ---------- Row ---------- */
 
+/** An extra item for a row's actions menu (shown before Delete). */
+export interface ApplicationRowAction {
+  label: string;
+  icon: ComponentType<{ className?: string }>;
+  action: () => void;
+}
+
 const Row = ({
   app,
   now,
   onUpdate,
   onArchive,
   onDelete,
+  extraActions,
   focusNonce,
   onFocused,
   onToggle,
@@ -303,6 +311,7 @@ const Row = ({
   onUpdate: UpdateApplication;
   onArchive: (id: string, archived: boolean) => void;
   onDelete: (id: string) => void;
+  extraActions?: ApplicationRowAction[];
   /** Set when this row was asked for (e.g. from the radar); a new value asks again. */
   focusNonce?: number;
   onFocused?: () => void;
@@ -458,6 +467,7 @@ const Row = ({
                 app.archived
                   ? { label: "Unarchive", icon: ArchiveRestore, action: () => onArchive(app.id, false) }
                   : { label: "Archive", icon: Archive, action: () => onArchive(app.id, true) },
+                ...(extraActions ?? []).map((item) => ({ ...item, danger: false })),
                 { label: "Delete", icon: Trash2, action: () => setConfirmDelete(true), danger: true },
               ].map(({ label, icon: Icon, action, danger }) => (
                 <DropdownMenuItem
@@ -590,6 +600,7 @@ export const ApplicationList = ({
   focus,
   onFocused,
   onRowToggle,
+  rowActions,
   columns = true,
 }: {
   /** Already searched, filtered and sorted. */
@@ -604,6 +615,8 @@ export const ApplicationList = ({
   onFocused?: () => void;
   /** A row's details were opened or closed by hand. */
   onRowToggle?: (id: string, open: boolean) => void;
+  /** Extra items for each row's actions menu, e.g. "Move to current search". */
+  rowActions?: (app: Application) => ApplicationRowAction[];
   /** Column labels above the rows; false when the page shows ApplicationListColumns elsewhere. */
   columns?: boolean;
 }) => {
@@ -640,6 +653,7 @@ export const ApplicationList = ({
             onUpdate={onUpdate}
             onArchive={onArchive}
             onDelete={onDelete}
+            extraActions={rowActions?.(app)}
             focusNonce={focus?.id === app.id ? focus.nonce : undefined}
             onFocused={onFocused}
             onToggle={onRowToggle && ((open) => onRowToggle(app.id, open))}
