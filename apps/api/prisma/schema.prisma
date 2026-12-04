@@ -9,7 +9,7 @@ generator client {
   output   = "../src/generated/prisma"
 
   previewFeatures = ["relationJoins", "driverAdapters", "queryCompiler"]
-  moduleFormat = "cjs"
+  moduleFormat    = "cjs"
 }
 
 datasource db {
@@ -24,12 +24,12 @@ enum ApplicationStatus {
 }
 
 model Users {
-  id             String   @id @default(uuid())
-  oauthId        String   @unique @map("oauth_id")
+  id               String             @id @default(uuid())
+  oauthId          String             @unique @map("oauth_id")
   /// Avatar settings chosen in the apps: {source, icon, color, background}. No personal data.
-  avatar         Json?
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  avatar           Json?
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
   userApplications UserApplications[]
 
   @@map("users")
@@ -43,7 +43,7 @@ model Applications {
   url         String
   createdAt   DateTime          @default(now()) @map("created_at")
   updatedAt   DateTime          @updatedAt @map("updated_at")
-  notes       String             @default("")
+  notes       String            @default("")
   archived    Boolean           @default(false)
   /// Job title, e.g. "Front-end Engineer" (name holds the company).
   position    String            @default("")
@@ -51,22 +51,42 @@ model Applications {
 
   interviews       ApplicationInterviews[]
   userApplications UserApplications[]
+  statusChanges    ApplicationStatusChanges[]
 
   @@index([status])
   @@index([createdAt])
   @@map("applications")
 }
 
+/// Every status an application had, for statistics (e.g. days until the first
+/// reply). Written by the API when an application is created (fromStatus null)
+/// and whenever its status changes. Applications created before this table
+/// existed have no rows: their history is unknown.
+model ApplicationStatusChanges {
+  id            String             @id @default(uuid())
+  applicationId String             @map("application_id")
+  /// Null for the row written when the application is created.
+  fromStatus    ApplicationStatus? @map("from_status")
+  toStatus      ApplicationStatus  @map("to_status")
+  /// When the change was saved (not the application's "applied on" date).
+  changedAt     DateTime           @default(now()) @map("changed_at")
+
+  application Applications @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId, changedAt])
+  @@map("application_status_changes")
+}
+
 model Interviews {
-  id                    String   @id @default(uuid())
+  id                    String                  @id @default(uuid())
   notes                 String?
-  scheduledAt           DateTime @map("scheduled_at")
+  scheduledAt           DateTime                @map("scheduled_at")
   /// e.g. Screening, Technical, Onsite
   name                  String?
   /// Zoom/Meet/Maps/office link
-  locationLink          String?  @map("location_link")
-  createdAt             DateTime @default(now()) @map("created_at")
-  updatedAt             DateTime @updatedAt @map("updated_at")
+  locationLink          String?                 @map("location_link")
+  createdAt             DateTime                @default(now()) @map("created_at")
+  updatedAt             DateTime                @updatedAt @map("updated_at")
   applicationInterviews ApplicationInterviews[]
 
   @@index([scheduledAt])

@@ -6,7 +6,7 @@ import {
 import { CreateApplicationDto } from './dto/create-application.dto';
 import { UpdateApplicationDto } from './dto/update-application.dto';
 import { PrismaService } from 'src/prisma/prisma.service';
-import { Prisma } from 'src/generated/prisma/client';
+import { ApplicationStatus, Prisma } from 'src/generated/prisma/client';
 import { InterviewInputDto } from 'src/interview/dto/interview-input.dto';
 import { Application } from './entities/application.entity';
 import {
@@ -71,6 +71,12 @@ export class ApplicationService {
       await tx.userApplications.create({
         data: { userId, applicationId: application.id },
       });
+      await this.recordStatusChange(
+        tx,
+        application.id,
+        null,
+        application.status,
+      );
       if (interviews) {
         await this.syncInterviews(tx, application.id, interviews);
       }
@@ -113,6 +119,12 @@ export class ApplicationService {
       await tx.userApplications.create({
         data: { userId, applicationId: application.id },
       });
+      await this.recordStatusChange(
+        tx,
+        application.id,
+        null,
+        application.status,
+      );
       return application;
     });
   }
@@ -232,10 +244,25 @@ export class ApplicationService {
     const { interviews, ...fields } = body;
 
     await this.prisma.$transaction(async (tx) => {
+      // The status before this update, to record a change (only when it differs).
+      const before =
+        fields.status !== undefined
+          ? await tx.applications.findUnique({
+              where: { id },
+              select: { status: true },
+            })
+          : null;
       await tx.applications.update({
         where: { id },
         data: this.toApplicationData(fields),
       });
+      if (
+        before &&
+        fields.status !== undefined &&
+        before.status !== fields.status
+      ) {
+        await this.recordStatusChange(tx, id, before.status, fields.status);
+      }
       if (interviews) {
         await this.syncInterviews(tx, id, interviews);
       }
@@ -261,6 +288,21 @@ export class ApplicationService {
     });
 
     return { id };
+  }
+
+  /**
+   * Adds a row to the status history (statistics, e.g. days until the first
+   * reply). `from` is null when the application is created.
+   */
+  private async recordStatusChange(
+    tx: Prisma.TransactionClient,
+    applicationId: string,
+    from: ApplicationStatus | null,
+    to: ApplicationStatus,
+  ): Promise<void> {
+    await tx.applicationStatusChanges.create({
+      data: { applicationId, fromStatus: from, toStatus: to },
+    });
   }
 
   private async assertOwned(id: string, userId: string): Promise<void> {
