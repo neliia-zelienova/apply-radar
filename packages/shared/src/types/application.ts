@@ -61,4 +61,9 @@ export interface Application {
   /** Job title, e.g. "Front-end Engineer". */
   position?: string;
   favorite?: boolean;
+  /**
+   * The job search it belongs to (signed-in users; set by the API). Absent for
+   * device-only data and older data.
+   */
+  jobSearchId?: string;
 }
