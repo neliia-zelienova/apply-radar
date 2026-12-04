@@ -35,7 +35,7 @@ export interface JobPostingFields {
 }
 
 /** Default model: small and cheap is enough for pulling a few fields out of a page. */
-const DEFAULT_MODEL = 'claude-haiku-4-5';
+const DEFAULT_MODEL = 'claude-haiku-5-5';
 
 const APPLICATION_FROM_TEXT_PROMPT = `You are a job application data extractor.
 
@@ -128,10 +128,10 @@ export class AiService {
     const response = await client.messages
       .parse({
         model: this.model,
-        max_tokens: 1024,
+        max_tokens: 4096,
         system,
         messages: [{ role: 'user', content }],
-        output_config: { format: zodOutputFormat(schema) },
+        output_config: { effort: 'low', format: zodOutputFormat(schema) },
       })
       .catch((error: unknown) => {
         if (error instanceof Anthropic.APIError) {
