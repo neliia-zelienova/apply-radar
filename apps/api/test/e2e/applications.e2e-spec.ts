@@ -313,4 +313,49 @@ describe('Applications API (e2e)', () => {
       expect(row.createdAt.toISOString()).toBe('2026-01-15T08:30:00.000Z');
     });
   });
+  describe('status history', () => {
+    const history = (applicationId: string) =>
+      e2e.prisma.applicationStatusChanges.findMany({
+        where: { applicationId },
+        orderBy: { changedAt: 'asc' },
+        select: { fromStatus: true, toStatus: true },
+      });
+    const patch = (id: string, body: Record<string, unknown>) =>
+      request(e2e.http)
+        .patch(`/api/application/${id}`)
+        .set(ann)
+        .send(body)
+        .expect(200);
+
+    it('records the start and every real status change, nothing else', async () => {
+      const app = await create(ann, { name: 'IKEA', url: '' });
+      await patch(app.id, { notes: 'Applied via the careers site' });
+      await patch(app.id, { status: 'INTERVIEW' });
+      await patch(app.id, { status: 'INTERVIEW', favorite: true });
+      await patch(app.id, { status: 'OFFERED' });
+
+      expect(await history(app.id)).toEqual([
+        { fromStatus: null, toStatus: 'PENDING' },
+        { fromStatus: 'PENDING', toStatus: 'INTERVIEW' },
+        { fromStatus: 'INTERVIEW', toStatus: 'OFFERED' },
+      ]);
+    });
+
+    it('is deleted together with the application', async () => {
+      const app = await create(ann, {
+        name: 'IKEA',
+        url: '',
+        status: 'REJECTED',
+      });
+      expect(await history(app.id)).toEqual([
+        { fromStatus: null, toStatus: 'REJECTED' },
+      ]);
+
+      await request(e2e.http)
+        .delete(`/api/application/${app.id}`)
+        .set(ann)
+        .expect(200);
+      expect(await history(app.id)).toEqual([]);
+    });
+  });
 });

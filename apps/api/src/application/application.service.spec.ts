@@ -18,6 +18,7 @@ const createPrismaMock = () => {
       delete: vi.fn(),
     },
     userApplications: { findUnique: vi.fn(), create: vi.fn() },
+    applicationStatusChanges: { create: vi.fn() },
     applicationInterviews: { findMany: vi.fn().mockResolvedValue([]) },
     interviews: {
       findUnique: vi.fn(),
@@ -162,6 +163,67 @@ describe('ApplicationService', () => {
     });
   });
 
+  describe('status history', () => {
+    it('records the starting status when an application is created', async () => {
+      prisma.applications.findUnique.mockResolvedValue(null);
+      prisma.applications.create.mockResolvedValue({
+        id: APP_ID,
+        status: 'INTERVIEW',
+      });
+
+      await service.create('user-1', {
+        name: 'IKEA',
+        url: '',
+        status: 'INTERVIEW',
+      });
+
+      expect(prisma.applicationStatusChanges.create).toHaveBeenCalledWith({
+        data: {
+          applicationId: APP_ID,
+          fromStatus: null,
+          toStatus: 'INTERVIEW',
+        },
+      });
+    });
+
+    it('records a change from the previous status', async () => {
+      prisma.userApplications.findUnique.mockResolvedValue({});
+      prisma.applications.findUnique.mockResolvedValue({ status: 'PENDING' });
+
+      await service.update(APP_ID, 'user-1', { status: 'INTERVIEW' });
+
+      expect(prisma.applicationStatusChanges.create).toHaveBeenCalledWith({
+        data: {
+          applicationId: APP_ID,
+          fromStatus: 'PENDING',
+          toStatus: 'INTERVIEW',
+        },
+      });
+    });
+
+    it('records nothing when the same status is sent again', async () => {
+      prisma.userApplications.findUnique.mockResolvedValue({});
+      prisma.applications.findUnique.mockResolvedValue({ status: 'INTERVIEW' });
+
+      await service.update(APP_ID, 'user-1', {
+        status: 'INTERVIEW',
+        notes: 'Second round',
+      });
+
+      expect(prisma.applications.update).toHaveBeenCalled();
+      expect(prisma.applicationStatusChanges.create).not.toHaveBeenCalled();
+    });
+
+    it("doesn't read or record anything when the status isn't sent", async () => {
+      prisma.userApplications.findUnique.mockResolvedValue({});
+
+      await service.update(APP_ID, 'user-1', { favorite: true });
+
+      expect(prisma.applications.findUnique).not.toHaveBeenCalled();
+      expect(prisma.applicationStatusChanges.create).not.toHaveBeenCalled();
+    });
+  });
+
   describe('remove', () => {
     it('deletes the interviews and the application', async () => {
       prisma.userApplications.findUnique.mockResolvedValue({});
@@ -204,6 +266,7 @@ describe('ApplicationService reads and AI parsing', () => {
         create: vi.fn(),
       },
       applications: { create: vi.fn() },
+      applicationStatusChanges: { create: vi.fn() },
       $transaction: vi.fn(),
     };
     prisma.$transaction.mockImplementation((fn: (tx: unknown) => unknown) =>
@@ -326,14 +389,17 @@ describe('ApplicationService reads and AI parsing', () => {
         description: 'D'.repeat(1200),
         notes: 42, // not a string: dropped
       });
-      prisma.applications.create.mockResolvedValue({ id: APP_ID });
+      prisma.applications.create.mockResolvedValue({
+        id: APP_ID,
+        status: 'PENDING',
+      });
 
       await expect(
         service.createFromText('user-1', {
           text: 'x',
           url: 'https://jobs.example/1',
         }),
-      ).resolves.toEqual({ id: APP_ID });
+      ).resolves.toEqual({ id: APP_ID, status: 'PENDING' });
 
       expect(prisma.applications.create).toHaveBeenCalledWith({
         data: {
@@ -345,6 +411,9 @@ describe('ApplicationService reads and AI parsing', () => {
       });
       expect(prisma.userApplications.create).toHaveBeenCalledWith({
         data: { userId: 'user-1', applicationId: APP_ID },
+      });
+      expect(prisma.applicationStatusChanges.create).toHaveBeenCalledWith({
+        data: { applicationId: APP_ID, fromStatus: null, toStatus: 'PENDING' },
       });
     });
   });
