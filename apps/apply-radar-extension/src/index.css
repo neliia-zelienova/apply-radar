@@ -6,6 +6,7 @@
   line-height: 1.5;
   font-weight: 400;
 
+  /* Popup: Chrome sizes it to the page, so it needs a fixed width (max 800x600). */
   width: 600px;
   min-height: 630px;
 
@@ -17,6 +18,12 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+:root[data-view="panel"] {
+  /* Side panel: follow the panel's width and height (the user can resize it). */
+  width: auto;
+  min-height: 100vh;
 }
 
 @media (prefers-color-scheme: dark) {

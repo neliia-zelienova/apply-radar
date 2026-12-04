@@ -24,7 +24,7 @@
     "default_popup": "index.html"
   },
   "side_panel": {
-    "default_path": "index.html"
+    "default_path": "index.html?view=panel"
   },
   "background": {
     "service_worker": "background.js",
