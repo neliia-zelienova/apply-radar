@@ -10,6 +10,7 @@ import {
   SortMenu,
   type useApplicationsStore,
 } from "@apply-radar/ui";
+import { LoadingView } from "./loading-view";
 
 type Store = ReturnType<typeof useApplicationsStore>;
 
@@ -68,11 +69,7 @@ export const ApplicationsView = ({
           : { title: "Nothing to show", hint: "Every status is switched off above." };
 
   if (store.isLoading && store.allApplications.length === 0) {
-    return (
-      <div className="py-16 text-center text-sm text-gray-400 dark:text-slate-500">
-        Loading your applications…
-      </div>
-    );
+    return <LoadingView />;
   }
 
   return (

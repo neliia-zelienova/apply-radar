@@ -42,6 +42,7 @@ function decodeJwtPayload(token: string): JwtPayload | null {
 
 export const useAuth = () => {
   const [authType, setAuthType] = useState<"google" | "local" | null>(null);
+  const [checked, setChecked] = useState(false);
   const [userId, setUserId] = useState<string>("");
   const [email, setEmail] = useState<string>("");
   const [name, setName] = useState<string>("");
@@ -140,16 +141,24 @@ export const useAuth = () => {
   // Check login status on mount
   useEffect(() => {
     (async () => {
-      const storedType = await getExtensionStorage<string>("loginType");
-      const storedJwt = await getExtensionStorage<string>("jwt");
-      if (storedType === "google" && storedJwt) {
-        // Rehydrate user state from the stored JWT.
-        // handleJwt() also persists authType/jwt to storage; that's fine on mount.
-        await handleJwt(storedJwt);
-      } else if (storedType === "local") {
-        setAuthType("local");
+      try {
+        const storedType = await getExtensionStorage<string>("loginType");
+        const storedJwt = await getExtensionStorage<string>("jwt");
+        if (storedType === "google" && storedJwt) {
+          // Rehydrate user state from the stored JWT.
+          // handleJwt() also persists authType/jwt to storage; that's fine on mount.
+          await handleJwt(storedJwt);
+          setChecked(true); // known from storage: no need to wait for the API
+        } else if (storedType === "local") {
+          setAuthType("local");
+          setChecked(true);
+        }
+        // Nothing saved: maybe signed in on the web app, so ask the API before
+        // deciding to show the login screen.
+        await syncWithSharedSession();
+      } finally {
+        setChecked(true);
       }
-      await syncWithSharedSession();
     })();
     // Runs once on open; later checks come from useSessionSync below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -159,6 +168,7 @@ export const useAuth = () => {
 
   return {
     authType,
+    checked,
     userId,
     email,
     name,

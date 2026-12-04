@@ -10,6 +10,7 @@ import {
   AppHeader,
   ApplicationForm,
   ApplicationList,
+  ApplicationListSkeleton,
   ApplicationListColumns,
   ApplicationsToolbar,
   BannerAction,
@@ -449,8 +450,21 @@ export const Dashboard = ({
           )}
 
           {!showContent ? (
-            <div data-radar-avoid className="py-16 text-center text-sm text-gray-400 dark:text-slate-500">
-              Loading your applications…
+            // Exactly the screen's free height, so the footer sits at the bottom
+            // instead of jumping once the applications arrive. The placeholder rows
+            // are clipped and fade out if they don't fit (phones), so the page never
+            // scrolls while loading. dvh: the visible height on mobile browsers
+            // (vh includes the space behind their address bar).
+            // pt-3 like the list, so the real rows land where the placeholders were.
+            <div
+              className="overflow-hidden pt-3 [mask-image:linear-gradient(to_bottom,black_70%,transparent)]"
+              style={{
+                height: topHeight
+                  ? `max(8rem, calc(100dvh - ${topHeight + footerHeight}px - 1.5rem))`
+                  : undefined,
+              }}
+            >
+              <ApplicationListSkeleton />
             </div>
           ) : (
             // Just tall enough that, with the overview folded, a short list still

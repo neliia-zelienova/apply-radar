@@ -13,6 +13,7 @@ import {
   useApplicationsStore,
 } from "@apply-radar/ui";
 import LoginPage from "./components/login/LoginPage";
+import { LoadingView } from "./components/loading-view";
 import "./App.css";
 import { ApplicationsView } from "./components/applications-view";
 import { Header } from "./components/header/header";
@@ -164,8 +165,10 @@ function App() {
                     }}
                   />
                 </>
-              ) : (
+              ) : auth.checked ? (
                 <LoginPage />
+              ) : (
+                <LoadingView />
               )}
             </div>
           </ApplicationsContext.Provider>
