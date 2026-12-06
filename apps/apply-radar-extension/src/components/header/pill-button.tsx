@@ -11,7 +11,9 @@ export const PillButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTM
       type="button"
       className={[
         "flex items-center gap-1.5 rounded-full border-[1.5px] px-[18px] py-[9px] font-roboto text-xs font-semibold tracking-[0.02em]",
-        "cursor-pointer transition-all duration-200 disabled:cursor-wait disabled:opacity-70",
+        // Disabled: "not now" by default, a wait cursor while it works (aria-busy).
+        "cursor-pointer transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-70",
+        "aria-busy:disabled:cursor-wait",
         "focus:outline-none focus-visible:ring-4 focus-visible:ring-teal-500/30",
         "border-teal-600/45 bg-white/60 text-teal-700 hover:border-teal-600/70 hover:bg-teal-600/10",
         "dark:border-teal-500/55 dark:bg-transparent dark:text-teal-300 dark:shadow-[0_0_12px_rgba(20,184,166,0.15)]",
