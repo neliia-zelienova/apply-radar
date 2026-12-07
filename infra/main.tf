@@ -38,7 +38,7 @@ locals {
     "run.googleapis.com",
     "iam.googleapis.com",
     "iamcredentials.googleapis.com",
-  "sts.googleapis.com", "firebase.googleapis.com", "firebasehosting.googleapis.com"])
+  "sts.googleapis.com", "firebase.googleapis.com", "firebasehosting.googleapis.com", "chromewebstore.googleapis.com"])
 }
 
 resource "google_project_service" "services" {
