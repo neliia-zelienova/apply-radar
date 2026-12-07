@@ -31,6 +31,7 @@ import { GetExtensionButton } from "./get-extension-button";
 import { JobSearchMenu } from "./job-search-menu";
 import { searchTitle } from "../utils/job-search-labels";
 import { useJobSearches } from "../hooks/use-job-searches";
+import { PHONE_QUERY, useMediaQuery } from "../hooks/use-media-query";
 import { OverviewCard, OverviewMini } from "./overview-card";
 import { SiteFooter } from "./site-footer";
 
@@ -244,7 +245,11 @@ export const Dashboard = ({
   });
 
   const showContent = !(store.isLoading && store.allApplications.length === 0);
-  const [collapsed, toggleCollapsed] = useCollapseOnScroll(showContent, topRef);
+  // Phones: just the numbers strip, and the top scrolls away with the page. A
+  // radar card that folds while scrolling made the page jump on a small screen,
+  // and pushed the list below the fold.
+  const isPhone = useMediaQuery(PHONE_QUERY);
+  const [collapsed, toggleCollapsed] = useCollapseOnScroll(showContent && !isPhone, topRef);
   const foldedTopHeight =
     useHeight(headRef) + useHeight(miniRef, showContent) + useHeight(toolbarRef, showContent);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -253,7 +258,7 @@ export const Dashboard = ({
   useFadeUnderTop(contentRef, topRef);
   // A top taller than the screen (a full card on a small screen) sticks with its
   // bottom edge at the bottom of the screen, so all of it can be scrolled to.
-  const stickyTop = Math.min(0, viewportHeight - topHeight);
+  const stickyTop = isPhone ? 0 : Math.min(0, viewportHeight - topHeight);
 
   const viewSearch = (id: string | null) => {
     setRadarSelected(null);
@@ -360,9 +365,9 @@ export const Dashboard = ({
           the bottom edge instead (.dashboard-content). */}
       <div
         ref={topRef}
-        className="sticky z-40"
-        style={{ top: stickyTop }}
-        data-overview-collapsed={collapsed || undefined}
+        className={isPhone ? "relative z-40" : "sticky z-40"}
+        style={isPhone ? undefined : { top: stickyTop }}
+        data-overview-collapsed={(collapsed && !isPhone) || undefined}
       >
         {/* Header and greeting. */}
         <div ref={headRef}>
@@ -453,33 +458,42 @@ export const Dashboard = ({
         <div className="mx-auto max-w-6xl px-[18px]">
           {showContent && (
             <>
-              {/* Radar and numbers; fold into the strip below while the list is
-                  scrolled (or by hand). See .overview-slot in styles.css. */}
-              <div className="overview-slot">
-                <div className="overview-clip" inert={collapsed}>
-                  <div className="pt-4">
-                    <OverviewCard
-                      applications={store.allApplications}
-                      search={search}
-                      hidden={hidden}
-                      selectedId={radarSelected}
-                      onPick={pickFromRadar}
-                      className="overview-card"
-                      onCollapse={() => toggleCollapsed(true)}
-                    />
-                  </div>
+              {isPhone ? (
+                // Phones: the numbers only, always open.
+                <div className="pt-4">
+                  <OverviewMini applications={store.allApplications} />
                 </div>
-              </div>
-              <div className="overview-mini-slot">
-                <div className="overview-clip" inert={!collapsed}>
-                  <div ref={miniRef} className="pt-4">
-                    <OverviewMini
-                      applications={store.allApplications}
-                      onExpand={() => toggleCollapsed(false)}
-                    />
+              ) : (
+                <>
+                  {/* Radar and numbers; fold into the strip below while the list is
+                      scrolled (or by hand). See .overview-slot in styles.css. */}
+                  <div className="overview-slot">
+                    <div className="overview-clip" inert={collapsed}>
+                      <div className="pt-4">
+                        <OverviewCard
+                          applications={store.allApplications}
+                          search={search}
+                          hidden={hidden}
+                          selectedId={radarSelected}
+                          onPick={pickFromRadar}
+                          className="overview-card"
+                          onCollapse={() => toggleCollapsed(true)}
+                        />
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
+                  <div className="overview-mini-slot">
+                    <div className="overview-clip" inert={!collapsed}>
+                      <div ref={miniRef} className="pt-4">
+                        <OverviewMini
+                          applications={store.allApplications}
+                          onExpand={() => toggleCollapsed(false)}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
               {/* Search and sorting stay in reach while scrolling. */}
               <div ref={toolbarRef} className="pb-3 pt-4">
             <ApplicationsToolbar
@@ -563,7 +577,7 @@ export const Dashboard = ({
               data-radar-avoid
               className="pt-3"
               style={{
-                minHeight: foldedTopHeight
+                minHeight: foldedTopHeight && !isPhone
                   ? `calc(100vh - ${foldedTopHeight + footerHeight}px - 1.5rem + ${COLLAPSE_OFFSET + 2}px)`
                   : undefined,
               }}
