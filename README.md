@@ -187,11 +187,37 @@ jq .host_permissions apps/apply-radar-extension/dist/manifest.json   # ["https:/
 - Raise `version` in `public/manifest.json` for every upload; the store rejects a version it has seen.
 - The store build stops with an error if `VITE_API_URL` or `VITE_WEB_APP_URL` is missing, isn't https
   or points to localhost, so a package that would send users to localhost can't be built.
+
 - The store assigns the extension ID on the first upload. Add `https://<id>.chromiumapp.org/oauth2` to the
   OAuth client's redirect URIs and `chrome-extension://<id>` to `cors_origins` (Terraform). The build
   doesn't contain the ID, so no rebuild is needed.
 - `build:store` writes to the same `dist` folder. Run `build` (or `local`) before loading `dist` unpacked
   again, or the unpacked extension keeps calling production.
+
+### Extension: release with CI
+
+`.github/workflows/extension-release.yml` builds the store package and submits it for review in the
+Chrome Web Store and/or Edge Add-ons. Run it by hand: **Actions → Extension release → Run workflow**,
+branch `main` (only `main` can sign in to Google).
+
+1. Raise `version` in `public/manifest.json` and merge it to `main`.
+2. Run the workflow and pick the stores, and whether Chrome publishes right after approval or waits
+   for you to publish it in the dashboard.
+3. It checks the settings and the version, builds with the production URLs, checks that
+   `host_permissions` is only the production host, keeps the zip as a run artifact, uploads, submits
+   for review and tags the commit `ext-v<version>`. A version that already has its tag is refused.
+   If one store fails, fix it and run again for that store only.
+
+The store listing (texts, screenshots) can't be changed through the APIs, only in the dashboards.
+
+One-time setup:
+
+- Chrome: the Chrome Web Store API is enabled in the Google Cloud project (Terraform), and the
+  `github-actions` service account is added in the Chrome Web Store dashboard under **Account**.
+  Repository variables `CWS_PUBLISHER_ID` (dashboard → Publisher → Settings) and `CWS_EXTENSION_ID`.
+- Edge: in Partner Center → Publish API, create API credentials. Repository variables
+  `EDGE_PRODUCT_ID` and `EDGE_CLIENT_ID`, secret `EDGE_API_KEY` (it expires: note the date).
+- Versions uploaded by hand have no tag: add it once (e.g. `git tag ext-v1.1.0 <commit> && git push origin ext-v1.1.0`).
 
 ### Filtering (run a single package)
 
