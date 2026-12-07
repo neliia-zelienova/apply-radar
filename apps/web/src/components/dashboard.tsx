@@ -211,14 +211,20 @@ export const Dashboard = ({
     : null;
   // "Add one here" in the empty list: a key while its form is open, else 0.
   const [addingFromEmpty, setAddingFromEmpty] = useState(0);
-  // Bumped after starting a new search, so the list loads again.
-  const [listVersion, setListVersion] = useState(0);
+  // The current search the list belongs to. When it changes (a search started
+  // here, or in another tab or device: seen on focus or Refresh), the version
+  // goes up and the list loads again. The first one loaded doesn't count.
+  const currentId = jobSearches.current?.id ?? null;
+  const [listFor, setListFor] = useState({ id: currentId, version: 0 });
+  if (currentId !== null && currentId !== listFor.id) {
+    setListFor({ id: currentId, version: listFor.id ? listFor.version + 1 : listFor.version });
+  }
   // A new repository per search (and version): the store clears and reloads.
   const repository = useMemo(
     () => createRemoteRepository(api, viewingId ?? "current"),
-    // listVersion: same scope ("current"), but a different search behind it.
+    // version: same scope ("current"), but a different search behind it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [viewingId, listVersion],
+    [viewingId, listFor.version],
   );
   const avatarStore = useMemo<AvatarStore>(
     () => ({ load: api.users.getAvatar, save: api.users.setAvatar }),
@@ -255,9 +261,9 @@ export const Dashboard = ({
   };
 
   const startSearch = async (input: Parameters<typeof jobSearches.start>[0]) => {
+    // The new current search reloads the list (see listFor).
     await jobSearches.start(input);
     viewSearch(null);
-    setListVersion((v) => v + 1);
   };
 
   // Viewing a past search: rows can go back to the current one. "current" is
@@ -398,7 +404,11 @@ export const Dashboard = ({
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => void store.reload()}
+                  onClick={() => {
+                    void store.reload();
+                    // A search may have been started elsewhere.
+                    void jobSearches.reload();
+                  }}
                   aria-label="Reload applications"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${store.isLoading ? "animate-spin" : ""}`} />

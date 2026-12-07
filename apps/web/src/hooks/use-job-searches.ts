@@ -29,6 +29,16 @@ export const useJobSearches = () => {
 
   useEffect(() => {
     void reload();
+    // Back to this tab: a search may have been started in another tab or device.
+    const onFocus = () => {
+      if (document.visibilityState === "visible") void reload();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
   }, [reload]);
 
   /** Ends the current search and starts a new one; resolves with the new search. */
