@@ -73,6 +73,13 @@ export class Application {
   favorite: boolean;
 
   @ApiProperty({
+    description: 'The job search it belongs to (null only for older data)',
+    nullable: true,
+    type: String,
+  })
+  jobSearchId: string | null;
+
+  @ApiProperty({
     description: 'The number of interviews for this application',
     example: 3,
     required: false,

@@ -20,6 +20,7 @@ import { ParsePageDto } from './dto/parse-page.dto';
 import { FetchPageDto } from './dto/fetch-page.dto';
 import { fetchPageSnapshot, PageFetchError } from './page-fetcher';
 import { AiService } from './ai.service';
+import { ParseJobSearchPipe } from './parse-job-search.pipe';
 import { PaginationQueryDto } from 'src/common';
 import { JwtAuthGuard } from 'src/auth/jwt-auth.guard';
 import { CurrentUser } from 'src/auth/current-user.decorator';
@@ -85,12 +86,14 @@ export class ApplicationController {
     @Query() paginationQuery: PaginationQueryDto,
     @Query('include') include?: string,
     @Query('archived') archived?: string,
+    @Query('jobSearch', new ParseJobSearchPipe()) jobSearch?: string,
   ) {
     return this.applicationService.findAll(
       userId,
       paginationQuery,
       include === 'interviews',
       archived === 'true',
+      jobSearch,
     );
   }
 

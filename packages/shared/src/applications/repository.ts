@@ -1,5 +1,6 @@
 import type { Application, ApplicationStatus } from "../types/application";
 import type { ApiClient } from "../api/client";
+import type { JobSearchScope } from "../types/job-search";
 
 /**
  * Where an app keeps its applications. The extension has a local
@@ -35,11 +36,15 @@ export const changedFields = (
       .map((key) => [key, next[key]]),
   ) as Partial<Application>;
 
-/** Repository backed by the Apply Radar API. */
+/**
+ * Repository backed by the Blipfer API. Lists the current job search by
+ * default; `jobSearch` shows a past one (or "all").
+ */
 export const createRemoteRepository = (
   api: Pick<ApiClient, "applications">,
+  jobSearch: JobSearchScope = "current",
 ): ApplicationsRepository => ({
-  list: () => api.applications.list(),
+  list: () => api.applications.list(jobSearch),
   create: (app) => api.applications.create(app),
   update: async (next, previous) => {
     const changes = changedFields(next, previous);

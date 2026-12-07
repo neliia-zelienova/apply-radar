@@ -13,7 +13,7 @@ import { PillButton } from "./pill-button";
 /**
  * "From this page" button: reads the job posting in the current tab and opens
  * the "Add application" form pre-filled. The context menu item ("Add this job
- * to Apply Radar") ends up here too.
+ * to Blipfer") ends up here too.
  */
 export const AddFromPageButton = () => {
   const { authType } = useAuthContext();
@@ -21,25 +21,30 @@ export const AddFromPageButton = () => {
   const { state, importFromActiveTab, reset } = usePageImport({ authType });
   const busy = state.status === "reading";
   // Nothing to import from the dashboard itself (it has its own "Add by link").
+  // The button stays, disabled: hiding it while that tab is active made it
+  // look like the extension had no way to add from a page.
   const onWebApp = useIsOnWebApp();
 
   return (
     <>
-      {!onWebApp && (
-        <PillButton
-          onClick={() => void importFromActiveTab()}
-          disabled={busy}
-          aria-label="Add application from this page"
-          title="Read the job posting in the current tab"
-        >
-          {busy ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <ScanText className="h-3.5 w-3.5" />
-          )}
-          {busy ? "Reading page…" : "From this page"}
-        </PillButton>
-      )}
+      <PillButton
+        onClick={() => void importFromActiveTab()}
+        disabled={busy || onWebApp}
+        aria-busy={busy}
+        aria-label="Add application from this page"
+        title={
+          onWebApp
+            ? "Open a job posting in this tab, then add it from here"
+            : "Read the job posting in the current tab"
+        }
+      >
+        {busy ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <ScanText className="h-3.5 w-3.5" />
+        )}
+        {busy ? "Reading page…" : "From this page"}
+      </PillButton>
 
       {state.status === "error" && (
         <StatusBanner

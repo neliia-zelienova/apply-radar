@@ -36,7 +36,7 @@ const LoginPage = () => {
           id="login-title"
           className="text-xl font-semibold tracking-tight text-gray-900 dark:text-slate-100"
         >
-          Sign in to Apply Radar
+          Sign in to Blipfer
         </h1>
         <p className="mt-1.5 text-sm text-gray-500 dark:text-slate-400">
           Choose how you'd like to use the extension.

@@ -16,6 +16,13 @@ export {
   type Application,
   type Interview,
 } from "./types/application";
+export {
+  CURRENT_JOB_SEARCH,
+  JobSearchOutcome,
+  type JobSearch,
+  type JobSearchScope,
+} from "./types/job-search";
+export { searchPeriod, searchTitle } from "./utils/job-search";
 export { getStatusLabel } from "./utils/status";
 export {
   toDateInputValue,
@@ -28,6 +35,7 @@ export {
   ApiError,
   fromApiApplication,
   fromApiInterview,
+  fromApiJobSearch,
   type ApiClient,
   type ContentPage,
   type ApiClientOptions,

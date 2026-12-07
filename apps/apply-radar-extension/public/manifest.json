@@ -1,7 +1,9 @@
 {
   "manifest_version": 3,
-  "version": "1.0.0",
-  "name": "Apply Radar Extension",
+  "version": "1.1.0",
+  "name": "Blipfer – Job Application Tracker",
+  "short_name": "Blipfer",
+  "description": "Track every job application in one place: add jobs from the page you're on, follow interviews and see what's waiting for a reply.",
   "commands": {
     "_execute_action": {
       "suggested_key": {
@@ -23,7 +25,7 @@
     "default_popup": "index.html"
   },
   "side_panel": {
-    "default_path": "index.html"
+    "default_path": "index.html?view=panel"
   },
   "background": {
     "service_worker": "background.js",
@@ -38,15 +40,6 @@
     "contextMenus",
     "storage",
     "identity"
-  ],
-  "host_permissions": [
-    "https://accounts.google.com/*",
-    "https://oauth2.googleapis.com/*",
-    "https://www.googleapis.com/*",
-    "http://localhost/*",
-    "http://127.0.0.1/*",
-    "https://localhost/*",
-    "https://127.0.0.1/*"
   ],
   "optional_host_permissions": [
     "https://*/*",

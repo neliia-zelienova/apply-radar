@@ -1,0 +1,8 @@
+# The dashboard needs sign-in, /oauth2 is the sign-in popup, /api is the API:
+# nothing there for search results.
+User-agent: *
+Disallow: /dashboard
+Disallow: /oauth2
+Disallow: /api/
+
+Sitemap: https://blipfer.web.app/sitemap.xml

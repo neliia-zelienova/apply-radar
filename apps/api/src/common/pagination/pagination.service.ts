@@ -143,25 +143,26 @@ export class PaginationService {
     const sortBy = query.sortBy ?? defaultSortBy;
     const sortOrder = query.sortOrder ?? defaultSortOrder;
 
-    // Build search filter for nested model
-    const searchFilter = query.search
+    // Search filter for the nested model. AND-ed with the caller's filter on the
+    // same path (e.g. `archived`, or an OR of its own), so neither replaces the other.
+    const search = query.search
       ? {
-          [nestedPath]: {
-            OR: searchFields.map((field) => ({
-              [field]: {
-                contains: query.search,
-                mode: 'insensitive' as const,
-              },
-            })),
-          },
+          OR: searchFields.map((field) => ({
+            [field]: {
+              contains: query.search,
+              mode: 'insensitive' as const,
+            },
+          })),
         }
-      : {};
+      : undefined;
+    const nestedFilter = nestedWhere[nestedPath] as QueryArgs | undefined;
 
-    // Combine all where conditions
-    const finalWhere = {
-      ...nestedWhere,
-      ...searchFilter,
-    };
+    const finalWhere = search
+      ? {
+          ...nestedWhere,
+          [nestedPath]: nestedFilter ? { AND: [nestedFilter, search] } : search,
+        }
+      : nestedWhere;
 
     // Build orderBy for nested model
     const orderBy = {

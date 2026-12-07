@@ -1,4 +1,18 @@
 <svg width="200" height="200" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+  <!-- Blipfer logo: a radar scope with a blip the sweep has just passed. No text,
+       so it looks the same everywhere. The extension icons are rendered from it. -->
+  <defs>
+    <!-- Sweep trail: fades out behind the sweep line -->
+    <linearGradient id="trail" x1="160" y1="70" x2="118" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3BC47F" stop-opacity="0.45" />
+      <stop offset="1" stop-color="#3BC47F" stop-opacity="0" />
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="#7CF5B8" stop-opacity="0.9" />
+      <stop offset="1" stop-color="#3BC47F" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
   <!-- Background circle -->
   <circle cx="100" cy="100" r="90" fill="#0A0F24" />
 
@@ -7,9 +21,15 @@
   <circle cx="100" cy="100" r="50" fill="none" stroke="#3BC47F" stroke-width="2" opacity="0.4" />
   <circle cx="100" cy="100" r="30" fill="none" stroke="#3BC47F" stroke-width="2" opacity="0.3" />
 
-  <!-- Radar sweep line -->
+  <!-- Sweep: the just-swept wedge, the line and the center -->
+  <path d="M100 100 L163.7 68.2 A70 70 0 0 0 125.3 34.7 Z" fill="url(#trail)" />
   <line x1="100" y1="100" x2="160" y2="70" stroke="#3BC47F" stroke-width="4" stroke-linecap="round" opacity="0.8" />
+  <circle cx="100" cy="100" r="5" fill="#3BC47F" />
 
-  <!-- Letter A -->
-  <text x="100" y="120" font-size="72" font-family="'Inter', sans-serif" fill="#FFFFFF" text-anchor="middle" font-weight="700">A</text>
+  <!-- The blip: just swept, bright, with a glow -->
+  <circle cx="133" cy="58" r="26" fill="url(#glow)" />
+  <circle cx="133" cy="58" r="12" fill="#E9FFF4" />
+
+  <!-- A fainter one further around -->
+  <circle cx="66" cy="128" r="7" fill="#3BC47F" opacity="0.55" />
 </svg>

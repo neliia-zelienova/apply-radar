@@ -1,0 +1,14 @@
+name: Authenticate with Google Cloud
+description: Workload Identity Federation as the github-actions service account
+inputs:
+  project-id:
+    required: true
+  project-number:
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: google-github-actions/auth@v3.0.0
+      with:
+        workload_identity_provider: "projects/${{ inputs.project-number }}/locations/global/workloadIdentityPools/github/providers/github"
+        service_account: "github-actions@${{ inputs.project-id }}.iam.gserviceaccount.com"

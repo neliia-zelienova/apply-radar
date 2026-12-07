@@ -142,7 +142,7 @@ export const AddByLinkButton = ({
             <DialogHeader>
               <DialogTitle>Add by link</DialogTitle>
               <DialogDescription>
-                Paste a link to a job posting. Apply Radar reads the page and fills in the
+                Paste a link to a job posting. Blipfer reads the page and fills in the
                 company, position and a short note for you to check.
               </DialogDescription>
             </DialogHeader>
@@ -171,7 +171,7 @@ export const AddByLinkButton = ({
                   <>
                     <p className="mt-1 text-xs text-red-700/80 dark:text-red-200/80">
                       Open the posting in your browser and use “From this page” in the
-                      Apply Radar extension: it reads the page as you see it, including
+                      Blipfer extension: it reads the page as you see it, including
                       sites that need you to sign in (like LinkedIn).
                     </p>
                     <Button

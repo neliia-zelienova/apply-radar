@@ -1,5 +1,5 @@
 /**
- * Apply Radar logo: a still radar scope — range rings, crosshair, a sweep
+ * Blipfer logo: a still radar scope — range rings, crosshair, a sweep
  * wedge and two blips. Not animated on purpose (the backgrounds already move).
  * Base color follows the theme (see `.radar-logo` in styles.css).
  */

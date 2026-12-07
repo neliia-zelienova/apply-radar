@@ -5,11 +5,16 @@ import {
   type ApplicationStatus,
 } from "@apply-radar/shared";
 import {
+  ApplicationForm,
   ApplicationList,
   ApplicationsToolbar,
   SortMenu,
   type useApplicationsStore,
 } from "@apply-radar/ui";
+import { useAuthContext } from "../context/auth-context";
+import { useCurrentJobSearch } from "../hooks/use-current-job-search";
+import { CurrentSearch } from "./current-search";
+import { LoadingView } from "./loading-view";
 
 type Store = ReturnType<typeof useApplicationsStore>;
 
@@ -34,6 +39,11 @@ export const ApplicationsView = ({
 }) => {
   const [hidden, setHidden] = useState<ReadonlySet<ApplicationStatus>>(new Set());
   const [showArchived, setShowArchived] = useState(false);
+  // "Add one here" in the empty list: a key while its form is open, else 0.
+  const [addingFromEmpty, setAddingFromEmpty] = useState(0);
+  // Only accounts have job searches; applications on this device have none.
+  const { authType, userId } = useAuthContext();
+  const currentSearch = useCurrentJobSearch(authType === "google" && userId ? userId : null);
 
   const toggleStatus = (status: ApplicationStatus) =>
     setHidden((prev) => {
@@ -61,18 +71,18 @@ export const ApplicationsView = ({
     store.allApplications.length === 0
       ? { title: "No applications yet", hint: "Add one with the buttons above." }
       : needle
-        ? { title: `No results for “${search.trim()}”`, hint: "Try another company name." }
+        ? {
+            title: `Nothing on the radar under “${search.trim()}”`,
+            hint: "Try another company name, or clear the search.",
+            radarOn: true,
+          }
         : // Only archived ones left, and they're hidden: no status chip would help.
           !showArchived && store.allApplications.every((a) => a.archived)
           ? { title: "Everything is archived", hint: "Show archived applications with the Archived chip above." }
           : { title: "Nothing to show", hint: "Every status is switched off above." };
 
   if (store.isLoading && store.allApplications.length === 0) {
-    return (
-      <div className="py-16 text-center text-sm text-gray-400 dark:text-slate-500">
-        Loading your applications…
-      </div>
-    );
+    return <LoadingView />;
   }
 
   return (
@@ -91,6 +101,7 @@ export const ApplicationsView = ({
       >
         <SortMenu sortBy={sortBy} sortOrder={sortOrder} onChange={onSort} />
       </ApplicationsToolbar>
+      {currentSearch && <CurrentSearch search={currentSearch} />}
       <ApplicationList
         applications={listed}
         onUpdate={store.updateApplication}
@@ -99,7 +110,23 @@ export const ApplicationsView = ({
         }
         onDelete={(id) => void store.deleteApplication(id)}
         emptyMessage={emptyMessage}
+        onAddApplication={
+          store.allApplications.length === 0 ? () => setAddingFromEmpty(Date.now()) : undefined
+        }
       />
+      {/* "Add one here" in the empty list. */}
+      {addingFromEmpty > 0 && (
+        <ApplicationForm
+          key={addingFromEmpty}
+          externalOpen
+          onSave={async (app) => {
+            const saved = await store.createApplication(app);
+            if (saved) setAddingFromEmpty(0);
+            return saved;
+          }}
+          onCancel={() => setAddingFromEmpty(0)}
+        />
+      )}
     </main>
   );
 };

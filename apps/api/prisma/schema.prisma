@@ -8,8 +8,8 @@ generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
 
-  previewFeatures = ["relationJoins", "driverAdapters", "queryCompiler"]
-  moduleFormat = "cjs"
+  previewFeatures = ["relationJoins", "driverAdapters", "queryCompiler", "partialIndexes"]
+  moduleFormat    = "cjs"
 }
 
 datasource db {
@@ -23,16 +23,52 @@ enum ApplicationStatus {
   REJECTED
 }
 
+/// How a job search ended (chosen when starting the next one).
+enum JobSearchOutcome {
+  /// Found a job.
+  OFFER
+  /// Taking a break; may continue later.
+  PAUSED
+  /// Stopped looking.
+  STOPPED
+}
+
 model Users {
-  id             String   @id @default(uuid())
-  oauthId        String   @unique @map("oauth_id")
+  id               String             @id @default(uuid())
+  oauthId          String             @unique @map("oauth_id")
   /// Avatar settings chosen in the apps: {source, icon, color, background}. No personal data.
-  avatar         Json?
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  avatar           Json?
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
   userApplications UserApplications[]
+  jobSearches      JobSearches[]
 
   @@map("users")
+}
+
+/// A period of looking for a job. Every application belongs to one; the apps
+/// show the current search (endedAt null) and keep past ones for statistics.
+/// Membership is by jobSearchId only: dates are information, not a filter
+/// ("Applied on" can be edited to any date).
+model JobSearches {
+  id        String            @id @default(uuid())
+  userId    String            @map("user_id")
+  /// Optional label, e.g. "Front-end roles, spring 2027".
+  name      String            @default("")
+  startedAt DateTime          @default(now()) @map("started_at")
+  /// Null while it's the current search.
+  endedAt   DateTime?         @map("ended_at")
+  outcome   JobSearchOutcome?
+  createdAt DateTime          @default(now()) @map("created_at")
+  updatedAt DateTime          @updatedAt @map("updated_at")
+
+  user         Users          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  applications Applications[]
+
+  /// At most one current search per user.
+  @@unique([userId], map: "job_searches_one_current_per_user", where: raw("ended_at IS NULL"))
+  @@index([userId, startedAt])
+  @@map("job_searches")
 }
 
 model Applications {
@@ -43,30 +79,56 @@ model Applications {
   url         String
   createdAt   DateTime          @default(now()) @map("created_at")
   updatedAt   DateTime          @updatedAt @map("updated_at")
-  notes       String             @default("")
+  notes       String            @default("")
   archived    Boolean           @default(false)
   /// Job title, e.g. "Front-end Engineer" (name holds the company).
   position    String            @default("")
   favorite    Boolean           @default(false)
+  /// The job search it belongs to. Nullable only so older clients and data keep
+  /// working; the API always sets it (the current search, if none is given).
+  jobSearchId String?           @map("job_search_id")
 
+  jobSearch        JobSearches?               @relation(fields: [jobSearchId], references: [id], onDelete: SetNull)
   interviews       ApplicationInterviews[]
   userApplications UserApplications[]
+  statusChanges    ApplicationStatusChanges[]
 
   @@index([status])
   @@index([createdAt])
+  @@index([jobSearchId])
   @@map("applications")
 }
 
+/// Every status an application had, for statistics (e.g. days until the first
+/// reply). Written by the API when an application is created (fromStatus null)
+/// and whenever its status changes. Applications created before this table
+/// existed have no rows: their history is unknown.
+model ApplicationStatusChanges {
+  id            String             @id @default(uuid())
+  applicationId String             @map("application_id")
+  /// Null for the row written when the application is created.
+  fromStatus    ApplicationStatus? @map("from_status")
+  toStatus      ApplicationStatus  @map("to_status")
+  /// When the change was saved. The creation row takes the application's
+  /// createdAt, so applications created offline keep their real start date.
+  changedAt     DateTime           @default(now()) @map("changed_at")
+
+  application Applications @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId, changedAt])
+  @@map("application_status_changes")
+}
+
 model Interviews {
-  id                    String   @id @default(uuid())
+  id                    String                  @id @default(uuid())
   notes                 String?
-  scheduledAt           DateTime @map("scheduled_at")
+  scheduledAt           DateTime                @map("scheduled_at")
   /// e.g. Screening, Technical, Onsite
   name                  String?
   /// Zoom/Meet/Maps/office link
-  locationLink          String?  @map("location_link")
-  createdAt             DateTime @default(now()) @map("created_at")
-  updatedAt             DateTime @updatedAt @map("updated_at")
+  locationLink          String?                 @map("location_link")
+  createdAt             DateTime                @default(now()) @map("created_at")
+  updatedAt             DateTime                @updatedAt @map("updated_at")
   applicationInterviews ApplicationInterviews[]
 
   @@index([scheduledAt])

@@ -278,7 +278,8 @@ export const OverviewMini = ({
   onExpand,
 }: {
   applications: Application[];
-  onExpand: () => void;
+  /** Opens the full card; without it the strip is all there is (phones). */
+  onExpand?: () => void;
 }) => {
   const stats = useOverviewStats(applications);
   const upcoming = upcomingInterviews(applications, Date.now());
@@ -293,7 +294,7 @@ export const OverviewMini = ({
   ];
   return (
     <section
-      aria-label="Overview (folded)"
+      aria-label={onExpand ? "Overview (folded)" : "Overview"}
       className="flex items-center gap-3 rounded-[14px] p-2.5 sm:gap-4 sm:p-3"
       style={{
         background: "var(--surface-card)",
@@ -336,7 +337,7 @@ export const OverviewMini = ({
           )}
         </div>
       </div>
-      <FoldButton action="expand" onClick={onExpand} />
+      {onExpand && <FoldButton action="expand" onClick={onExpand} />}
     </section>
   );
 };

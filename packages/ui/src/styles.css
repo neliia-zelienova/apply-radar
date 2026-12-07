@@ -308,6 +308,18 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   }
 }
 
+/* Loading placeholder (ApplicationListSkeleton): hidden for the first 300ms, so a
+   fast load shows nothing, then fades in. Opacity only, so it stays on with
+   prefers-reduced-motion (the rows' pulse is motion-safe only). */
+.list-skeleton {
+  animation: list-skeleton-in 200ms ease-out 300ms both;
+}
+@keyframes list-skeleton-in {
+  from {
+    opacity: 0;
+  }
+}
+
 /* -----------------------------------------------------------
    HEADER RADAR (logo + background sweep)
    Subtle on purpose; disabled for prefers-reduced-motion.
@@ -954,4 +966,60 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   inset: 7px;
   background: rgba(255, 255, 255, 0.18);
   border-radius: inherit;
+}
+
+/* The empty list's radio telescope (empty-dish.tsx): the head turns on top of
+   the tower; while it listens, its cabin light blinks and signal arcs pulse
+   out; locked on, the contact blip pings. Waves are hidden without motion. */
+.empty-dish-head {
+  transform-origin: 60px 60px;
+  transform-box: view-box;
+}
+.empty-dish-wave {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .empty-dish-beacon {
+    animation: empty-dish-beacon 2.6s ease-out infinite;
+  }
+  .empty-dish-wave {
+    animation: empty-dish-wave 2.6s ease-out infinite;
+  }
+  .empty-dish-ping {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: empty-dish-ping 2.2s ease-out infinite;
+  }
+}
+@keyframes empty-dish-beacon {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  15% {
+    opacity: 1;
+  }
+}
+@keyframes empty-dish-wave {
+  0% {
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.9;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes empty-dish-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.8;
+  }
+  80%,
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
 }

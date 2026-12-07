@@ -6,9 +6,10 @@ import {
 import type { PageSnapshot } from "../job-posting/page-snapshot";
 import type { Application, Interview } from "../types/application";
 import type { AvatarSettings } from "../types/avatar";
+import { JobSearchOutcome, type JobSearch, type JobSearchScope } from "../types/job-search";
 
 /**
- * Framework-free client for the Apply Radar API, shared by the extension and
+ * Framework-free client for the Blipfer API, shared by the extension and
  * the web app. Each app decides where the access token lives (`TokenStore`).
  *
  * - Sends cookies (`credentials: "include"`) so the HttpOnly refresh cookie works.
@@ -67,6 +68,7 @@ export type ApplicationInput = Partial<
     | "favorite"
     | "archived"
     | "createdAt"
+    | "jobSearchId"
   >
 > & { interviews?: InterviewInput[] };
 
@@ -160,11 +162,15 @@ export const createApiClient = (options: ApiClientOptions) => {
     meta: { hasNext: boolean };
   };
 
-  const listPages = async (archived: boolean): Promise<Application[]> => {
+  const listPages = async (
+    archived: boolean,
+    jobSearch: JobSearchScope,
+  ): Promise<Application[]> => {
     const result: Application[] = [];
+    const scope = encodeURIComponent(jobSearch);
     for (let page = 1; ; page++) {
       const { data, meta } = await request<ListPage>(
-        `/application?include=interviews&archived=${archived}&limit=${PAGE_SIZE}&page=${page}`,
+        `/application?include=interviews&archived=${archived}&jobSearch=${scope}&limit=${PAGE_SIZE}&page=${page}`,
       );
       result.push(...data.map((row) => fromApiApplication(row.application)));
       if (!meta?.hasNext) return result;
@@ -199,11 +205,14 @@ export const createApiClient = (options: ApiClientOptions) => {
     },
 
     applications: {
-      /** All of the user's applications (active and archived), with interviews. */
-      async list(): Promise<Application[]> {
+      /**
+       * The user's applications (active and archived), with interviews: those of
+       * the current job search by default, of every search ("all"), or of one.
+       */
+      async list(jobSearch: JobSearchScope = "current"): Promise<Application[]> {
         const [active, archived] = await Promise.all([
-          listPages(false),
-          listPages(true),
+          listPages(false, jobSearch),
+          listPages(true, jobSearch),
         ]);
         return [...active, ...archived];
       },
@@ -279,6 +288,31 @@ export const createApiClient = (options: ApiClientOptions) => {
           },
         });
         return body.avatar;
+      },
+    },
+
+    jobSearches: {
+      /** The user's searches, newest first; the current one has `endedAt: null`. */
+      async list(): Promise<JobSearch[]> {
+        const body = await request<unknown[]>("/job-search");
+        return body.map(fromApiJobSearch);
+      },
+      /** Starts a new search; the current one ends, with the optional outcome. */
+      async start(
+        input: { name?: string; outcome?: JobSearchOutcome } = {},
+      ): Promise<JobSearch> {
+        return fromApiJobSearch(
+          await request("/job-search", { method: "POST", body: compact(input) }),
+        );
+      },
+      /** Renames a search, or sets how it ended. */
+      async update(
+        id: string,
+        input: { name?: string; outcome?: JobSearchOutcome },
+      ): Promise<JobSearch> {
+        return fromApiJobSearch(
+          await request(`/job-search/${id}`, { method: "PATCH", body: compact(input) }),
+        );
       },
     },
 
@@ -366,6 +400,22 @@ const toJobPostingDraft = (raw: unknown): JobPostingDraft | null => {
 const str = (value: unknown): string | undefined =>
   typeof value === "string" ? value : undefined;
 
+const JOB_SEARCH_OUTCOMES = Object.values(JobSearchOutcome) as string[];
+
+export const fromApiJobSearch = (raw: unknown): JobSearch => {
+  const r = raw as Raw;
+  return {
+    id: String(r.id),
+    name: str(r.name) ?? "",
+    startedAt: isoString(r.startedAt),
+    endedAt: r.endedAt == null ? null : isoString(r.endedAt),
+    outcome: JOB_SEARCH_OUTCOMES.includes(r.outcome as string)
+      ? (r.outcome as JobSearchOutcome)
+      : null,
+    applicationCount: typeof r.applicationCount === "number" ? r.applicationCount : 0,
+  };
+};
+
 const isoString = (value: unknown): string =>
   typeof value === "string" ? value : new Date(value as string).toISOString();
 
@@ -403,6 +453,7 @@ export const fromApiApplication = (raw: unknown): Application => {
     createdAt: isoString(r.createdAt),
     updatedAt: isoString(r.updatedAt),
     interviewCount: typeof r.interviewCount === "number" ? r.interviewCount : undefined,
+    jobSearchId: str(r.jobSearchId),
     interviews: Array.isArray(r.interviews)
       ? r.interviews.map(fromApiInterview)
       : undefined,
@@ -422,6 +473,7 @@ const toApiInput = (input: ApplicationInput): Raw =>
     favorite: input.favorite,
     archived: input.archived,
     createdAt: input.createdAt,
+    jobSearchId: input.jobSearchId,
     interviews: input.interviews?.map((iv) =>
       compact({
         id: iv.id,

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
-import { Plus, RefreshCw } from "lucide-react";
+import { CornerUpLeft, Plus, RefreshCw } from "lucide-react";
 import {
   APPLICATION_STATUSES,
+  CURRENT_JOB_SEARCH,
   createRemoteRepository,
   type ApplicationSortField,
   type ApplicationStatus,
@@ -10,6 +11,7 @@ import {
   AppHeader,
   ApplicationForm,
   ApplicationList,
+  ApplicationListSkeleton,
   ApplicationListColumns,
   ApplicationsToolbar,
   BannerAction,
@@ -26,6 +28,10 @@ import { AccountMenu } from "./account-menu";
 import { AddByLinkButton } from "./add-by-link";
 import { BrandLink } from "./brand-link";
 import { GetExtensionButton } from "./get-extension-button";
+import { JobSearchMenu } from "./job-search-menu";
+import { searchTitle } from "../utils/job-search-labels";
+import { useJobSearches } from "../hooks/use-job-searches";
+import { PHONE_QUERY, useMediaQuery } from "../hooks/use-media-query";
 import { OverviewCard, OverviewMini } from "./overview-card";
 import { SiteFooter } from "./site-footer";
 
@@ -198,7 +204,29 @@ export const Dashboard = ({
   const miniRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
 
-  const repository = useMemo(() => createRemoteRepository(api), []);
+  const jobSearches = useJobSearches();
+  // The job search shown: null = the current one.
+  const [viewingId, setViewingId] = useState<string | null>(null);
+  const viewing = viewingId
+    ? (jobSearches.searches.find((s) => s.id === viewingId) ?? null)
+    : null;
+  // "Add one here" in the empty list: a key while its form is open, else 0.
+  const [addingFromEmpty, setAddingFromEmpty] = useState(0);
+  // The current search the list belongs to. When it changes (a search started
+  // here, or in another tab or device: seen on focus or Refresh), the version
+  // goes up and the list loads again. The first one loaded doesn't count.
+  const currentId = jobSearches.current?.id ?? null;
+  const [listFor, setListFor] = useState({ id: currentId, version: 0 });
+  if (currentId !== null && currentId !== listFor.id) {
+    setListFor({ id: currentId, version: listFor.id ? listFor.version + 1 : listFor.version });
+  }
+  // A new repository per search (and version): the store clears and reloads.
+  const repository = useMemo(
+    () => createRemoteRepository(api, viewingId ?? "current"),
+    // version: same scope ("current"), but a different search behind it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [viewingId, listFor.version],
+  );
   const avatarStore = useMemo<AvatarStore>(
     () => ({ load: api.users.getAvatar, save: api.users.setAvatar }),
     [],
@@ -217,7 +245,11 @@ export const Dashboard = ({
   });
 
   const showContent = !(store.isLoading && store.allApplications.length === 0);
-  const [collapsed, toggleCollapsed] = useCollapseOnScroll(showContent, topRef);
+  // Phones: just the numbers strip, and the top scrolls away with the page. A
+  // radar card that folds while scrolling made the page jump on a small screen,
+  // and pushed the list below the fold.
+  const isPhone = useMediaQuery(PHONE_QUERY);
+  const [collapsed, toggleCollapsed] = useCollapseOnScroll(showContent && !isPhone, topRef);
   const foldedTopHeight =
     useHeight(headRef) + useHeight(miniRef, showContent) + useHeight(toolbarRef, showContent);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -226,7 +258,32 @@ export const Dashboard = ({
   useFadeUnderTop(contentRef, topRef);
   // A top taller than the screen (a full card on a small screen) sticks with its
   // bottom edge at the bottom of the screen, so all of it can be scrolled to.
-  const stickyTop = Math.min(0, viewportHeight - topHeight);
+  const stickyTop = isPhone ? 0 : Math.min(0, viewportHeight - topHeight);
+
+  const viewSearch = (id: string | null) => {
+    setRadarSelected(null);
+    setViewingId(id);
+  };
+
+  const startSearch = async (input: Parameters<typeof jobSearches.start>[0]) => {
+    // The new current search reloads the list (see listFor).
+    await jobSearches.start(input);
+    viewSearch(null);
+  };
+
+  // Viewing a past search: rows can go back to the current one. "current" is
+  // resolved by the API, so it's right even if a search was started elsewhere.
+  const moveToCurrent = async (id: string) => {
+    const moved = await store.updateApplication(id, (app) => ({
+      ...app,
+      jobSearchId: CURRENT_JOB_SEARCH,
+    }));
+    if (moved) {
+      // It no longer belongs to the search shown.
+      await store.reload();
+      void jobSearches.reload();
+    }
+  };
 
   const toggleStatus = (status: ApplicationStatus) =>
     setHidden((prev) => {
@@ -287,9 +344,15 @@ export const Dashboard = ({
   );
   const emptyMessage =
     store.allApplications.length === 0
-      ? { title: "No applications yet", hint: "Add one with the buttons above, or from the extension." }
+      ? viewing
+        ? { title: "No applications in this search", hint: "Go back to your current search above." }
+        : { title: "No applications yet", hint: "Add one with the buttons above, or from the extension." }
       : needle
-        ? { title: `No results for “${search.trim()}”`, hint: "Try another company name." }
+        ? {
+            title: `Nothing on the radar under “${search.trim()}”`,
+            hint: "Try another company name, or clear the search.",
+            radarOn: true,
+          }
         : // Only archived ones left, and they're hidden: no status chip would help.
           !showArchived && store.allApplications.every((a) => a.archived)
           ? { title: "Everything is archived", hint: "Show archived applications with the Archived chip above." }
@@ -302,9 +365,9 @@ export const Dashboard = ({
           the bottom edge instead (.dashboard-content). */}
       <div
         ref={topRef}
-        className="sticky z-40"
-        style={{ top: stickyTop }}
-        data-overview-collapsed={collapsed || undefined}
+        className={isPhone ? "relative z-40" : "sticky z-40"}
+        style={isPhone ? undefined : { top: stickyTop }}
+        data-overview-collapsed={(collapsed && !isPhone) || undefined}
       >
         {/* Header and greeting. */}
         <div ref={headRef}>
@@ -333,66 +396,104 @@ export const Dashboard = ({
                 <h1 className="text-xl font-semibold text-gray-900 dark:text-slate-100">
                   {profile.name ? `Hi, ${profile.name.split(" ")[0]}` : "Your applications"}
                 </h1>
-                <p className="text-sm text-gray-500 dark:text-slate-400">
-                  Synced with the Apply Radar extension.
-                </p>
+                <JobSearchMenu
+                  current={jobSearches.current}
+                  past={jobSearches.past}
+                  viewing={viewing}
+                  onView={(search) => viewSearch(search?.id ?? null)}
+                  onOpen={() => void jobSearches.reload()}
+                  onStart={startSearch}
+                />
               </div>
               <div data-radar-avoid className="flex flex-wrap items-center gap-2">
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => void store.reload()}
+                  onClick={() => {
+                    void store.reload();
+                    // A search may have been started elsewhere.
+                    void jobSearches.reload();
+                  }}
                   aria-label="Reload applications"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${store.isLoading ? "animate-spin" : ""}`} />
                   {/* Phones: icon only, so the buttons fit on one line. */}
                   <span className="max-sm:hidden">Refresh</span>
                 </Button>
-                <AddByLinkButton onCreate={(app) => store.createApplication(app)} />
-                <ApplicationForm
-                  onSave={(app) => store.createApplication(app)}
-                  triggerComponent={
-                    <Button variant="primary" size="sm">
-                      <Plus className="h-4 w-4" />
-                      Add application
-                    </Button>
-                  }
-                />
+                {/* New applications go to the current search, so not while viewing a past one. */}
+                {!viewing && (
+                  <>
+                    <AddByLinkButton onCreate={(app) => store.createApplication(app)} />
+                    <ApplicationForm
+                      onSave={(app) => store.createApplication(app)}
+                      triggerComponent={
+                        <Button variant="primary" size="sm">
+                          <Plus className="h-4 w-4" />
+                          Add application
+                        </Button>
+                      }
+                    />
+                  </>
+                )}
               </div>
             </div>
+            {viewing && (
+              <div data-radar-avoid className="mt-3">
+                <StatusBanner
+                  tone="info"
+                  actions={
+                    <BannerAction onClick={() => viewSearch(null)}>
+                      Back to current search
+                    </BannerAction>
+                  }
+                >
+                  You're looking at a past search: {searchTitle(viewing)}. Changes are saved;
+                  use “Move to current search” in a row's menu to bring one back.
+                </StatusBanner>
+              </div>
+            )}
           </div>
         </div>
 
         <div className="mx-auto max-w-6xl px-[18px]">
           {showContent && (
             <>
-              {/* Radar and numbers; fold into the strip below while the list is
-                  scrolled (or by hand). See .overview-slot in styles.css. */}
-              <div className="overview-slot">
-                <div className="overview-clip" inert={collapsed}>
-                  <div className="pt-4">
-                    <OverviewCard
-                      applications={store.allApplications}
-                      search={search}
-                      hidden={hidden}
-                      selectedId={radarSelected}
-                      onPick={pickFromRadar}
-                      className="overview-card"
-                      onCollapse={() => toggleCollapsed(true)}
-                    />
-                  </div>
+              {isPhone ? (
+                // Phones: the numbers only, always open.
+                <div className="pt-4">
+                  <OverviewMini applications={store.allApplications} />
                 </div>
-              </div>
-              <div className="overview-mini-slot">
-                <div className="overview-clip" inert={!collapsed}>
-                  <div ref={miniRef} className="pt-4">
-                    <OverviewMini
-                      applications={store.allApplications}
-                      onExpand={() => toggleCollapsed(false)}
-                    />
+              ) : (
+                <>
+                  {/* Radar and numbers; fold into the strip below while the list is
+                      scrolled (or by hand). See .overview-slot in styles.css. */}
+                  <div className="overview-slot">
+                    <div className="overview-clip" inert={collapsed}>
+                      <div className="pt-4">
+                        <OverviewCard
+                          applications={store.allApplications}
+                          search={search}
+                          hidden={hidden}
+                          selectedId={radarSelected}
+                          onPick={pickFromRadar}
+                          className="overview-card"
+                          onCollapse={() => toggleCollapsed(true)}
+                        />
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
+                  <div className="overview-mini-slot">
+                    <div className="overview-clip" inert={!collapsed}>
+                      <div ref={miniRef} className="pt-4">
+                        <OverviewMini
+                          applications={store.allApplications}
+                          onExpand={() => toggleCollapsed(false)}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
               {/* Search and sorting stay in reach while scrolling. */}
               <div ref={toolbarRef} className="pb-3 pt-4">
             <ApplicationsToolbar
@@ -449,8 +550,21 @@ export const Dashboard = ({
           )}
 
           {!showContent ? (
-            <div data-radar-avoid className="py-16 text-center text-sm text-gray-400 dark:text-slate-500">
-              Loading your applications…
+            // Exactly the screen's free height, so the footer sits at the bottom
+            // instead of jumping once the applications arrive. The placeholder rows
+            // are clipped and fade out if they don't fit (phones), so the page never
+            // scrolls while loading. dvh: the visible height on mobile browsers
+            // (vh includes the space behind their address bar).
+            // pt-3 like the list, so the real rows land where the placeholders were.
+            <div
+              className="overflow-hidden pt-3 [mask-image:linear-gradient(to_bottom,black_70%,transparent)]"
+              style={{
+                height: topHeight
+                  ? `max(8rem, calc(100dvh - ${topHeight + footerHeight}px - 1.5rem))`
+                  : undefined,
+              }}
+            >
+              <ApplicationListSkeleton />
             </div>
           ) : (
             // Just tall enough that, with the overview folded, a short list still
@@ -463,7 +577,7 @@ export const Dashboard = ({
               data-radar-avoid
               className="pt-3"
               style={{
-                minHeight: foldedTopHeight
+                minHeight: foldedTopHeight && !isPhone
                   ? `calc(100vh - ${foldedTopHeight + footerHeight}px - 1.5rem + ${COLLAPSE_OFFSET + 2}px)`
                   : undefined,
               }}
@@ -475,6 +589,22 @@ export const Dashboard = ({
                   void store.updateApplication(id, (app) => ({ ...app, archived }))
                 }
                 onDelete={(id) => void store.deleteApplication(id)}
+                onAddApplication={
+                  !viewing && store.allApplications.length === 0
+                    ? () => setAddingFromEmpty(Date.now())
+                    : undefined
+                }
+                rowActions={
+                  viewing
+                    ? (app) => [
+                        {
+                          label: "Move to current search",
+                          icon: CornerUpLeft,
+                          action: () => void moveToCurrent(app.id),
+                        },
+                      ]
+                    : undefined
+                }
                 emptyMessage={emptyMessage}
                 columns={false}
                 focus={focus}
@@ -489,6 +619,19 @@ export const Dashboard = ({
         </div>
         <SiteFooter ref={footerRef} />
       </div>
+
+      {addingFromEmpty > 0 && (
+        <ApplicationForm
+          key={addingFromEmpty}
+          externalOpen
+          onSave={async (app) => {
+            const saved = await store.createApplication(app);
+            if (saved) setAddingFromEmpty(0);
+            return saved;
+          }}
+          onCancel={() => setAddingFromEmpty(0)}
+        />
+      )}
     </>
   );
 };
