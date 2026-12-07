@@ -29,6 +29,7 @@ const row = (over: Record<string, unknown> = {}) => ({
 
 const createPrismaMock = () => {
   const prisma = {
+    applications: { updateMany: vi.fn() },
     jobSearches: {
       findFirst: vi.fn(),
       findMany: vi.fn(),
@@ -36,7 +37,6 @@ const createPrismaMock = () => {
       update: vi.fn(),
       updateMany: vi.fn(),
     },
-    applications: { updateMany: vi.fn() },
     $transaction: vi.fn(),
   };
   prisma.$transaction.mockImplementation((fn: (tx: unknown) => unknown) =>
@@ -121,6 +121,34 @@ describe('JobSearchService', () => {
       });
     });
 
+    it('keeps applications without a search in the ending search', async () => {
+      prisma.jobSearches.findFirst.mockResolvedValue({ id: 's1' });
+      prisma.jobSearches.create.mockResolvedValue(row({ id: 's2' }));
+
+      await service.start('user-1', {});
+
+      expect(prisma.applications.updateMany).toHaveBeenCalledWith({
+        where: {
+          jobSearchId: null,
+          userApplications: { some: { userId: 'user-1' } },
+        },
+        data: { jobSearchId: 's1' },
+      });
+      // Before the search ends, inside the same transaction.
+      expect(
+        prisma.applications.updateMany.mock.invocationCallOrder[0],
+      ).toBeLessThan(prisma.jobSearches.updateMany.mock.invocationCallOrder[0]);
+    });
+
+    it('has nothing to keep for a user without a current search', async () => {
+      prisma.jobSearches.findFirst.mockResolvedValue(null);
+      prisma.jobSearches.create.mockResolvedValue(row({ id: 's2' }));
+
+      await service.start('user-1', {});
+
+      expect(prisma.applications.updateMany).not.toHaveBeenCalled();
+    });
+
     it('409s when another start won the race', async () => {
       prisma.jobSearches.create.mockRejectedValue(uniqueViolation());
       await expect(service.start('user-1', {})).rejects.toBeInstanceOf(
@@ -192,6 +220,24 @@ describe('JobSearchService', () => {
         expect.objectContaining({ applicationCount: 3 }),
       ]);
     });
+
+    it('first puts applications without a search into the current one, so counts match the lists', async () => {
+      prisma.jobSearches.findFirst.mockResolvedValue({ id: 's1' });
+      prisma.jobSearches.findMany.mockResolvedValue([row()]);
+
+      await service.findAll('user-1');
+
+      expect(prisma.applications.updateMany).toHaveBeenCalledWith({
+        where: {
+          jobSearchId: null,
+          userApplications: { some: { userId: 'user-1' } },
+        },
+        data: { jobSearchId: 's1' },
+      });
+      expect(
+        prisma.applications.updateMany.mock.invocationCallOrder[0],
+      ).toBeLessThan(prisma.jobSearches.findMany.mock.invocationCallOrder[0]);
+    });
   });
 
   describe('update and ownership', () => {
@@ -201,6 +247,18 @@ describe('JobSearchService', () => {
         service.update('user-1', 's-other', { name: 'x' }),
       ).rejects.toBeInstanceOf(NotFoundException);
       expect(prisma.jobSearches.update).not.toHaveBeenCalled();
+    });
+
+    it('ignores a null name (no 500) but lets a null outcome clear it', async () => {
+      prisma.jobSearches.findFirst.mockResolvedValue({ id: 's1' });
+      prisma.jobSearches.update.mockResolvedValue(row());
+      await service.update('user-1', 's1', {
+        name: null as unknown as string,
+        outcome: null as unknown as undefined,
+      });
+      expect(prisma.jobSearches.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { outcome: null } }),
+      );
     });
 
     it('updates only the fields sent', async () => {
