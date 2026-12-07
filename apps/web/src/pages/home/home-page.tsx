@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { buttonClasses } from "@apply-radar/ui";
 import { useDocumentTitle } from "../../hooks/use-document-title";
+import { useCanInstallExtension } from "../../hooks/use-extension-store-url";
 import { useSessionContext } from "../../session-context";
 import { HowItWorks } from "./how-it-works";
 import { RadarScope } from "./radar-scope";
@@ -94,11 +95,24 @@ const SectionTitle = ({ eyebrow, title, text }: { eyebrow: string; title: string
 );
 
 /** "Open dashboard" when signed in, "Sign in" otherwise. */
-const DashboardLink = ({ size }: { size: "md" | "lg" }) => {
+/** Where the extension can't be installed (phones, Firefox, Safari): says where it can. */
+const ExtensionNote = () => (
+  <p className="text-sm text-gray-500 dark:text-slate-400">
+    The extension works in Chrome, Edge and other Chromium browsers on a computer.
+  </p>
+);
+
+const DashboardLink = ({
+  size,
+  variant = "secondary",
+}: {
+  size: "md" | "lg";
+  variant?: "primary" | "secondary";
+}) => {
   const { session } = useSessionContext();
   const signedIn = session.status === "signed-in";
   return (
-    <Link to="/dashboard" className={buttonClasses({ variant: "secondary", size })}>
+    <Link to="/dashboard" className={buttonClasses({ variant, size })}>
       <LayoutDashboard className="h-4 w-4" />
       {signedIn ? "Open your dashboard" : "Sign in to the dashboard"}
     </Link>
@@ -160,6 +174,8 @@ const PrivacyModes = () => {
 /** Public landing page: what Apply Radar is for, with interactive demos. */
 export const HomePage = () => {
   useDocumentTitle(undefined);
+  // Phones, Firefox, Safari: no "Get the extension" (it can't be installed there).
+  const canInstall = useCanInstallExtension();
 
   return (
     <main className="flex-1">
@@ -184,12 +200,19 @@ export const HomePage = () => {
             offer, and keep interview links where you can find them.
           </p>
           <div className="mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-center lg:justify-start">
-            <Link to="/extension" className={buttonClasses({ variant: "primary", size: "lg" })}>
-              <Puzzle className="h-5 w-5" />
-              Get the extension
-            </Link>
-            <DashboardLink size="lg" />
+            {canInstall && (
+              <Link to="/extension" className={buttonClasses({ variant: "primary", size: "lg" })}>
+                <Puzzle className="h-5 w-5" />
+                Get the extension
+              </Link>
+            )}
+            <DashboardLink size="lg" variant={canInstall ? "secondary" : "primary"} />
           </div>
+          {!canInstall && (
+            <div className="mt-3 text-center lg:text-left">
+              <ExtensionNote />
+            </div>
+          )}
           <ul className="mt-8 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm text-gray-500 lg:justify-start dark:text-slate-400">
             {["No account needed to start", "Your name and email aren't stored", "Delete your data any time"].map(
               (item) => (
@@ -302,13 +325,19 @@ export const HomePage = () => {
               Put your job search on radar
             </h2>
             <p className="mx-auto mt-3 max-w-xl text-gray-600 dark:text-slate-300">
-              Install the extension, save your first job and watch it move toward the center.
+              {canInstall
+                ? "Install the extension, save your first job and watch it move toward the center."
+                : "Add your first application, then watch it move toward the center. On a computer, the extension saves jobs in one click."}
             </p>
             <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-              <Link to="/extension" className={buttonClasses({ variant: "primary", size: "lg" })}>
-                Get the extension
-                <ArrowRight className="h-5 w-5" />
-              </Link>
+              {canInstall ? (
+                <Link to="/extension" className={buttonClasses({ variant: "primary", size: "lg" })}>
+                  Get the extension
+                  <ArrowRight className="h-5 w-5" />
+                </Link>
+              ) : (
+                <DashboardLink size="lg" variant="primary" />
+              )}
               <Link to="/about" className={buttonClasses({ variant: "ghost", size: "lg" })}>
                 Learn more
               </Link>
