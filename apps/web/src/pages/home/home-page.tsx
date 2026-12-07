@@ -323,12 +323,12 @@ export const HomePage = () => {
           <div aria-hidden className="cta-band__rings absolute inset-0" />
           <div className="relative">
             <h2 className="text-3xl font-semibold tracking-tight text-gray-900 sm:text-4xl dark:text-slate-50">
-              Put your job search on radar
+              Your next offer starts as a blip
             </h2>
             <p className="mx-auto mt-3 max-w-xl text-gray-600 dark:text-slate-300">
               {canInstall
-                ? "Install the extension, save your first job and watch it move toward the center."
-                : "Add your first application, then watch it move toward the center. On a computer, the extension saves jobs in one click."}
+                ? "Install the extension and save your first job. It shows up as a blip and moves toward the center as you get closer to an offer."
+                : "Add your first application. It shows up as a blip and moves toward the center as you get closer to an offer. On a computer, the extension saves jobs in one click."}
             </p>
             <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
               {canInstall ? (
