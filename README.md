@@ -4,7 +4,7 @@
 
 _Formerly Apply Radar._ Blipfer keeps all your job applications on one screen, so you always know what's waiting for a
 reply, which interviews are coming up and what you can let go. It's a free Chrome extension and a web
-dashboard at [apply-radar.web.app](https://apply-radar.web.app).
+dashboard at [blipfer.web.app](https://blipfer.web.app).
 
 - **Add jobs in one click:** "From this page" (or right-click → **Add this job to Blipfer**) fills in
   company, position and location from the job posting you're viewing. Signed-in users also get AI
@@ -13,8 +13,8 @@ dashboard at [apply-radar.web.app](https://apply-radar.web.app).
   no reply, interviews with dates, links and notes, favourites, search and an archive.
 - **Your data, your choice:** keep everything on your device, or sign in with Google to use the same
   applications in the extension and the web dashboard.
-- No ads, no analytics. [Privacy policy](https://apply-radar.web.app/privacy) ·
-  [Terms](https://apply-radar.web.app/terms)
+- No ads, no analytics. [Privacy policy](https://blipfer.web.app/privacy) ·
+  [Terms](https://blipfer.web.app/terms)
 
 This repository is the monorepo for all of it: the API, the extension, the web app and their shared
 packages (see [Apps](#apps) and [Shared code](#shared-code)).
