@@ -37,7 +37,7 @@ export const changedFields = (
   ) as Partial<Application>;
 
 /**
- * Repository backed by the Apply Radar API. Lists the current job search by
+ * Repository backed by the Blipfer API. Lists the current job search by
  * default; `jobSearch` shows a past one (or "all").
  */
 export const createRemoteRepository = (

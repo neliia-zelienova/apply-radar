@@ -58,7 +58,7 @@ const TIMEOUT_MS = 15_000;
 const MAX_HTML_BYTES = 5 * 1024 * 1024;
 
 /** Says who's asking (no browser disguise). */
-const USER_AGENT = 'Mozilla/5.0 (compatible; ApplyRadar/1.0)';
+const USER_AGENT = 'Mozilla/5.0 (compatible; Blipfer/1.0)';
 
 // ---------------------------------------------------------------------------
 // Address guard
@@ -318,7 +318,7 @@ export const fetchPageHtml = async (
     if ([401, 403, 407, 429, 451, 999].includes(response.status)) {
       throw new PageFetchError(
         'blocked',
-        "This site doesn't let Apply Radar read its pages (it may need you to sign in).",
+        "This site doesn't let Blipfer read its pages (it may need you to sign in).",
       );
     }
     if (response.status === 404 || response.status === 410) {

@@ -126,7 +126,7 @@ const PrivacyModes = () => {
 
   return (
     <div className="rounded-3xl border border-black/5 bg-white/95 p-5 shadow-lg shadow-slate-900/5 dark:border-white/10 dark:bg-[#0f1829]/95 dark:shadow-black/40">
-      <div role="radiogroup" aria-label="How to use Apply Radar" className="flex rounded-full bg-black/[0.05] p-1 dark:bg-white/[0.06]">
+      <div role="radiogroup" aria-label="How to use Blipfer" className="flex rounded-full bg-black/[0.05] p-1 dark:bg-white/[0.06]">
         {(Object.keys(MODES) as (keyof typeof MODES)[]).map((key) => {
           const ModeIcon = MODES[key].icon;
           const selected = key === mode;
@@ -171,7 +171,7 @@ const PrivacyModes = () => {
   );
 };
 
-/** Public landing page: what Apply Radar is for, with interactive demos. */
+/** Public landing page: what Blipfer is for, with interactive demos. */
 export const HomePage = () => {
   useDocumentTitle(undefined);
   // Phones, Firefox, Safari: no "Get the extension" (it can't be installed there).
@@ -190,14 +190,15 @@ export const HomePage = () => {
             Job application tracker for Chrome
           </div>
           <h1 className="mt-5 text-4xl font-bold tracking-tight text-gray-900 sm:text-5xl lg:text-6xl dark:text-slate-50">
-            Every application.{" "}
+            From blip{" "}
             <span className="bg-gradient-to-r from-teal-600 to-emerald-500 bg-clip-text text-transparent dark:from-teal-300 dark:to-emerald-300">
-              Always on the radar
+              to offer
             </span>
           </h1>
           <p className="mx-auto mt-5 max-w-xl text-lg text-gray-600 lg:mx-0 dark:text-slate-300">
-            Save jobs from any page in one click, see every application from applied to
-            offer, and keep interview links where you can find them.
+            Every job you apply to is a blip on your radar. Save jobs from any page in one
+            click, follow each one from applied to offer, and keep interview links where you
+            can find them.
           </p>
           <div className="mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-center lg:justify-start">
             {canInstall && (
@@ -238,7 +239,7 @@ export const HomePage = () => {
         <SectionTitle
           eyebrow="How it works"
           title="From job post to offer, without the spreadsheet"
-          text="Apply Radar lives in your browser, right where you find jobs."
+          text="Blipfer lives in your browser, right where you find jobs."
         />
         <div className="mt-10">
           <HowItWorks />

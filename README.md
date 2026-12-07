@@ -1,12 +1,12 @@
-# Apply Radar
+# Blipfer
 
-**Every application. Always on the radar.**
+**From blip to offer. Every application on your radar.**
 
-Apply Radar keeps all your job applications on one screen, so you always know what's waiting for a
+_Formerly Apply Radar._ Blipfer keeps all your job applications on one screen, so you always know what's waiting for a
 reply, which interviews are coming up and what you can let go. It's a free Chrome extension and a web
 dashboard at [apply-radar.web.app](https://apply-radar.web.app).
 
-- **Add jobs in one click:** "From this page" (or right-click → **Add this job to Apply Radar**) fills in
+- **Add jobs in one click:** "From this page" (or right-click → **Add this job to Blipfer**) fills in
   company, position and location from the job posting you're viewing. Signed-in users also get AI
   suggestions and a one-line summary.
 - **Follow every application:** statuses (Applied, Interview, Offer, Rejected), reminders when there's
@@ -136,7 +136,7 @@ data the app collects or where it's sent, update `/privacy` and its "Last update
 
 ### Add an application from a job page (extension)
 
-"From this page" in the extension header, or right-click → **Add this job to Apply Radar** on any page,
+"From this page" in the extension header, or right-click → **Add this job to Blipfer** on any page,
 opens the "Add application" form pre-filled from the job posting in the current tab. Nothing is saved
 until you review it and press Save.
 

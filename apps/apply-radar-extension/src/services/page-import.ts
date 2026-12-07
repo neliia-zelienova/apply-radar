@@ -54,7 +54,7 @@ export const readActiveTabSnapshot = async (): Promise<PageSnapshot> => {
       .catch(() => false);
     if (!granted) {
       throw new PageImportError(
-        "Apply Radar needs your permission to read this page. Try again and choose Allow.",
+        "Blipfer needs your permission to read this page. Try again and choose Allow.",
       );
     }
     try {

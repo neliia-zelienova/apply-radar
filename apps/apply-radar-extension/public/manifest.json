@@ -1,7 +1,8 @@
 {
   "manifest_version": 3,
-  "version": "1.0.0",
-  "name": "Apply Radar",
+  "version": "1.1.0",
+  "name": "Blipfer – Job Application Tracker",
+  "short_name": "Blipfer",
   "description": "Track every job application in one place: add jobs from the page you're on, follow interviews and see what's waiting for a reply.",
   "commands": {
     "_execute_action": {

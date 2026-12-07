@@ -5,7 +5,7 @@ import { Link } from "react-router";
 export const BrandLink = ({ children }: { children: ReactNode }) => (
   <Link
     to="/"
-    aria-label="Apply Radar home"
+    aria-label="Blipfer home"
     className="-m-1 rounded-2xl p-1 focus:outline-none focus-visible:ring-4 focus-visible:ring-teal-500/30"
   >
     {children}

@@ -5,12 +5,12 @@ const ADD_FROM_PAGE_MENU_ID = "apply-radar-add-from-page";
 
 chrome.runtime.onInstalled.addListener(() => {
   console.log("Background Service Worker working...");
-  // Right-click on any page: "Add this job to Apply Radar". (Re)created on
+  // Right-click on any page: "Add this job to Blipfer". (Re)created on
   // install/update; removeAll first, since creating an existing id fails.
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: ADD_FROM_PAGE_MENU_ID,
-      title: "Add this job to Apply Radar",
+      title: "Add this job to Blipfer",
       contexts: ["page"],
     });
   });

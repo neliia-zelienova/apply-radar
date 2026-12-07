@@ -20,7 +20,7 @@ export const SiteFooter = ({ ref }: { ref?: Ref<HTMLElement> }) => (
     <div className="mx-auto flex max-w-6xl flex-col items-start gap-4 px-[18px] py-6 text-sm sm:flex-row sm:items-center sm:justify-between">
       <div className="flex items-center gap-2.5 text-slate-600 dark:text-slate-400">
         <RadarLogo size={24} />
-        <span>Apply Radar · Every application. Always on the radar</span>
+        <span>Blipfer · From blip to offer</span>
       </div>
       <nav aria-label="Footer" className="flex flex-wrap gap-x-5 gap-y-2">
         {LINKS.map(({ to, label }) => (

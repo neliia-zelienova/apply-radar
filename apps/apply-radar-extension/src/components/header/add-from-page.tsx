@@ -13,7 +13,7 @@ import { PillButton } from "./pill-button";
 /**
  * "From this page" button: reads the job posting in the current tab and opens
  * the "Add application" form pre-filled. The context menu item ("Add this job
- * to Apply Radar") ends up here too.
+ * to Blipfer") ends up here too.
  */
 export const AddFromPageButton = () => {
   const { authType } = useAuthContext();

@@ -52,7 +52,7 @@ const SpotDemo = () => (
       <div className="my-1 h-px bg-black/5 dark:bg-white/10" />
       <div className="flex items-center gap-2 rounded-lg bg-teal-500/12 px-2.5 py-1.5 font-medium text-teal-900 dark:text-teal-100">
         <RadarLogo size={18} />
-        Add this job to Apply Radar
+        Add this job to Blipfer
       </div>
     </div>
   </Window>
@@ -65,7 +65,7 @@ const FIELDS = [
 ] as const;
 
 const SaveDemo = () => (
-  <Window url="Apply Radar · Add from this page">
+  <Window url="Blipfer · Add from this page">
     <div className="flex flex-col gap-3 text-left">
       {FIELDS.map(([label, value], i) => (
         <div key={label} className="demo-fill" style={{ animationDelay: `${i * 220}ms` }}>
@@ -107,7 +107,7 @@ const ROWS = [
 ];
 
 const TrackDemo = () => (
-  <Window url="Apply Radar · Dashboard">
+  <Window url="Blipfer · Dashboard">
     <div className="flex flex-col gap-2 text-left">
       {ROWS.map((row, i) => (
         <div
@@ -136,7 +136,7 @@ const STEPS = [
   {
     icon: Crosshair,
     title: "Spot a job",
-    text: "On any job posting, open Apply Radar or right-click the page.",
+    text: "On any job posting, open Blipfer or right-click the page.",
     demo: SpotDemo,
   },
   {

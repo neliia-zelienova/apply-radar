@@ -19,7 +19,7 @@ export interface AppHeaderProps {
   wrapBrand?: (brand: ReactNode) => ReactNode;
 }
 
-/** Radar-style header with the Apply Radar logo (light or dark with the theme), shared by the extension and web. */
+/** Radar-style header with the Blipfer logo (light or dark with the theme), shared by the extension and web. */
 export const AppHeader = ({
   right,
   children,
@@ -73,7 +73,7 @@ export const AppHeader = ({
                     fontFamily: "Roboto, sans-serif",
                   }}
                 >
-                  Apply Radar
+                  Blipfer
                 </div>
                 <div
                   className="text-teal-700/85 dark:text-teal-300/75"
@@ -84,7 +84,8 @@ export const AppHeader = ({
                     fontFamily: "Roboto, sans-serif",
                   }}
                 >
-                  Every application. Always on the radar
+                  {/* Narrow screens (phones, the extension) get the short line, so it stays on one line. */}
+                  From blip to offer<span className="hidden sm:inline">. Every application on your radar</span>
                 </div>
               </div>
             </div>,

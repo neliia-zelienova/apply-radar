@@ -14,8 +14,8 @@ export const GetExtensionButton = () => {
       href={url}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label="Get the Apply Radar extension"
-      title="Get the Apply Radar extension"
+      aria-label="Get the Blipfer extension"
+      title="Get the Blipfer extension"
       className={buttonClasses({
         variant: "outline",
         size: "sm",

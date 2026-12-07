@@ -9,7 +9,7 @@ import type { AvatarSettings } from "../types/avatar";
 import { JobSearchOutcome, type JobSearch, type JobSearchScope } from "../types/job-search";
 
 /**
- * Framework-free client for the Apply Radar API, shared by the extension and
+ * Framework-free client for the Blipfer API, shared by the extension and
  * the web app. Each app decides where the access token lives (`TokenStore`).
  *
  * - Sends cookies (`credentials: "include"`) so the HttpOnly refresh cookie works.
