@@ -71,11 +71,13 @@ export class ApplicationService {
       await tx.userApplications.create({
         data: { userId, applicationId: application.id },
       });
+      // Dated like the application: offline-created ones keep their own createdAt.
       await this.recordStatusChange(
         tx,
         application.id,
         null,
         application.status,
+        application.createdAt,
       );
       if (interviews) {
         await this.syncInterviews(tx, application.id, interviews);
@@ -119,11 +121,13 @@ export class ApplicationService {
       await tx.userApplications.create({
         data: { userId, applicationId: application.id },
       });
+      // Dated like the application: offline-created ones keep their own createdAt.
       await this.recordStatusChange(
         tx,
         application.id,
         null,
         application.status,
+        application.createdAt,
       );
       return application;
     });
@@ -245,13 +249,13 @@ export class ApplicationService {
 
     await this.prisma.$transaction(async (tx) => {
       // The status before this update, to record a change (only when it differs).
-      const before =
+      // FOR UPDATE locks the row until commit, so a concurrent update waits and
+      // then reads this update's status instead of the same old one.
+      const [before] =
         fields.status !== undefined
-          ? await tx.applications.findUnique({
-              where: { id },
-              select: { status: true },
-            })
-          : null;
+          ? await tx.$queryRaw<{ status: ApplicationStatus }[]>`
+              SELECT status FROM applications WHERE id = ${id} FOR UPDATE`
+          : [];
       await tx.applications.update({
         where: { id },
         data: this.toApplicationData(fields),
@@ -292,16 +296,22 @@ export class ApplicationService {
 
   /**
    * Adds a row to the status history (statistics, e.g. days until the first
-   * reply). `from` is null when the application is created.
+   * reply). `from` is null when the application is created. `at` defaults to now.
    */
   private async recordStatusChange(
     tx: Prisma.TransactionClient,
     applicationId: string,
     from: ApplicationStatus | null,
     to: ApplicationStatus,
+    at?: Date,
   ): Promise<void> {
     await tx.applicationStatusChanges.create({
-      data: { applicationId, fromStatus: from, toStatus: to },
+      data: {
+        applicationId,
+        fromStatus: from,
+        toStatus: to,
+        ...(at && { changedAt: at }),
+      },
     });
   }
 

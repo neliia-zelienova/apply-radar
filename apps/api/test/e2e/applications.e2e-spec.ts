@@ -341,6 +341,41 @@ describe('Applications API (e2e)', () => {
       ]);
     });
 
+    it('dates the first row with a client-supplied createdAt (data created offline)', async () => {
+      const app = await create(ann, {
+        name: 'IKEA',
+        url: '',
+        status: 'INTERVIEW',
+        createdAt: '2026-01-15T08:30:00.000Z',
+      });
+      const [first] = await e2e.prisma.applicationStatusChanges.findMany({
+        where: { applicationId: app.id },
+      });
+      expect(first.changedAt.toISOString()).toBe('2026-01-15T08:30:00.000Z');
+    });
+
+    it('sees a status saved by a concurrent update (reads under a row lock)', async () => {
+      const app = await create(ann, { name: 'IKEA', url: '' });
+      let saving: Promise<unknown> = Promise.resolve();
+      // Another writer holds the row while the PATCH starts, then saves INTERVIEW.
+      await e2e.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM applications WHERE id = ${app.id} FOR UPDATE`;
+        saving = patch(app.id, { status: 'OFFERED' }).then(() => undefined);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        await tx.applications.update({
+          where: { id: app.id },
+          data: { status: 'INTERVIEW' },
+        });
+      });
+      await saving;
+
+      // Without the lock the PATCH would have read PENDING before waiting.
+      expect(await history(app.id)).toEqual([
+        { fromStatus: null, toStatus: 'PENDING' },
+        { fromStatus: 'INTERVIEW', toStatus: 'OFFERED' },
+      ]);
+    });
+
     it('is deleted together with the application', async () => {
       const app = await create(ann, {
         name: 'IKEA',

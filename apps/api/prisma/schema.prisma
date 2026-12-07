@@ -68,7 +68,8 @@ model ApplicationStatusChanges {
   /// Null for the row written when the application is created.
   fromStatus    ApplicationStatus? @map("from_status")
   toStatus      ApplicationStatus  @map("to_status")
-  /// When the change was saved (not the application's "applied on" date).
+  /// When the change was saved. The creation row takes the application's
+  /// createdAt, so applications created offline keep their real start date.
   changedAt     DateTime           @default(now()) @map("changed_at")
 
   application Applications @relation(fields: [applicationId], references: [id], onDelete: Cascade)
