@@ -177,7 +177,7 @@ const serveFixtures = () =>
   await panel.getByLabel("Company Name").waitFor({ state: "detached" });
 
   // 5. Context menu item exists (onInstalled ran in the module worker)
-  const menuOk = await sw.evaluate(() => chrome.contextMenus.update("apply-radar-add-from-page", { title: "Add this job to Apply Radar" }).then(() => true, (e) => String(e)));
+  const menuOk = await sw.evaluate(() => chrome.contextMenus.update("apply-radar-add-from-page", { title: "Add this job to Blipfer" }).then(() => true, (e) => String(e)));
   check("Context menu item registered", menuOk === true, String(menuOk));
 
   const manifest = await sw.evaluate(() => chrome.runtime.getManifest());

@@ -36,7 +36,7 @@ export const SignInPage = ({
         id="sign-in-title"
         className="text-2xl font-semibold tracking-tight text-gray-900 dark:text-slate-100"
       >
-        Sign in to Apply Radar
+        Sign in to Blipfer
       </h1>
       <p className="mt-2 text-sm text-gray-500 dark:text-slate-400">
         Use the same Google account as in the extension to see your applications.
