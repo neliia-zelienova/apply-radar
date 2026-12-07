@@ -1,10 +1,13 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsEnum, IsString, MaxLength, ValidateIf } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { JobSearchOutcome } from 'src/generated/prisma/enums';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
+
+// Like @IsOptional(), but null is validated (and rejected) instead of skipped.
+const unlessMissing = () => ValidateIf((_, value) => value !== undefined);
 
 /** Starts a new job search; the current one ends. */
 export class StartJobSearchDto {
@@ -13,9 +16,10 @@ export class StartJobSearchDto {
     example: 'Front-end roles',
     required: false,
   })
-  @IsString()
-  @IsOptional()
+  @unlessMissing()
   @MaxLength(100)
+  // Last, because decorators register bottom-up: "must be a string" comes first.
+  @IsString()
   @Transform(trim)
   name?: string;
 
@@ -25,6 +29,6 @@ export class StartJobSearchDto {
     required: false,
   })
   @IsEnum(JobSearchOutcome)
-  @IsOptional()
+  @unlessMissing()
   outcome?: JobSearchOutcome;
 }

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -81,10 +82,26 @@ export class JobSearchService {
   async start(userId: string, body: StartJobSearchDto): Promise<JobSearch> {
     try {
       const row = await this.prisma.$transaction(async (tx) => {
-        await tx.jobSearches.updateMany({
+        const current = await tx.jobSearches.findFirst({
           where: { userId, endedAt: null },
-          data: { endedAt: new Date(), outcome: body.outcome ?? null },
+          select: { id: true },
         });
+        if (current) {
+          // Applications without a search (saved by an older API version during
+          // a deploy) are listed with the current search: they end with it too,
+          // instead of showing up in every later one.
+          await tx.applications.updateMany({
+            where: {
+              jobSearchId: null,
+              userApplications: { some: { userId } },
+            },
+            data: { jobSearchId: current.id },
+          });
+          await tx.jobSearches.updateMany({
+            where: { id: current.id, endedAt: null },
+            data: { endedAt: new Date(), outcome: body.outcome ?? null },
+          });
+        }
         return tx.jobSearches.create({
           data: { userId, name: body.name ?? '' },
           include: withCount,
@@ -105,7 +122,12 @@ export class JobSearchService {
     id: string,
     body: UpdateJobSearchDto,
   ): Promise<JobSearch> {
-    await this.assertOwned(userId, id);
+    const search = await this.findOwned(userId, id);
+    if (body.outcome !== undefined && search.endedAt === null) {
+      throw new BadRequestException(
+        'Only an ended job search has an outcome; start a new search to end this one',
+      );
+    }
     const row = await this.prisma.jobSearches.update({
       where: { id },
       data: {
@@ -123,12 +145,21 @@ export class JobSearchService {
     id: string,
     db: Db = this.prisma,
   ): Promise<void> {
+    await this.findOwned(userId, id, db);
+  }
+
+  private async findOwned(
+    userId: string,
+    id: string,
+    db: Db = this.prisma,
+  ): Promise<{ endedAt: Date | null }> {
     const found = await db.jobSearches.findFirst({
       where: { id, userId },
-      select: { id: true },
+      select: { endedAt: true },
     });
     if (!found) {
       throw new NotFoundException(`Job search with ID ${id} not found`);
     }
+    return found;
   }
 }

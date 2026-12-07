@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from 'src/generated/prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { JobSearchService } from './job-search.service';
@@ -32,6 +36,7 @@ const createPrismaMock = () => {
       update: vi.fn(),
       updateMany: vi.fn(),
     },
+    applications: { updateMany: vi.fn() },
     $transaction: vi.fn(),
   };
   prisma.$transaction.mockImplementation((fn: (tx: unknown) => unknown) =>
@@ -81,6 +86,7 @@ describe('JobSearchService', () => {
 
   describe('start', () => {
     it('ends the current search with the outcome and starts a new one', async () => {
+      prisma.jobSearches.findFirst.mockResolvedValue({ id: 's1' });
       prisma.jobSearches.create.mockResolvedValue(
         row({ id: 's2', name: 'Spring', _count: { applications: 0 } }),
       );
@@ -90,8 +96,16 @@ describe('JobSearchService', () => {
         outcome: 'PAUSED',
       });
 
+      // Applications without a search end with the current one.
+      expect(prisma.applications.updateMany).toHaveBeenCalledWith({
+        where: {
+          jobSearchId: null,
+          userApplications: { some: { userId: 'user-1' } },
+        },
+        data: { jobSearchId: 's1' },
+      });
       expect(prisma.jobSearches.updateMany).toHaveBeenCalledWith({
-        where: { userId: 'user-1', endedAt: null },
+        where: { id: 's1', endedAt: null },
         data: { endedAt: expect.any(Date) as unknown, outcome: 'PAUSED' },
       });
       expect(prisma.jobSearches.create).toHaveBeenCalledWith(
@@ -112,6 +126,52 @@ describe('JobSearchService', () => {
       await expect(service.start('user-1', {})).rejects.toBeInstanceOf(
         ConflictException,
       );
+    });
+  });
+
+  describe('update', () => {
+    it('renames a search', async () => {
+      prisma.jobSearches.findFirst.mockResolvedValue({ endedAt: null });
+      prisma.jobSearches.update.mockResolvedValue(row({ name: 'Spring' }));
+
+      await service.update('user-1', 's1', { name: 'Spring' });
+
+      expect(prisma.jobSearches.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 's1' },
+          data: { name: 'Spring' },
+        }),
+      );
+    });
+
+    it('sets the outcome of an ended search', async () => {
+      prisma.jobSearches.findFirst.mockResolvedValue({
+        endedAt: new Date('2026-12-05'),
+      });
+      prisma.jobSearches.update.mockResolvedValue(row({ outcome: 'OFFER' }));
+
+      await service.update('user-1', 's1', { outcome: 'OFFER' });
+
+      expect(prisma.jobSearches.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { outcome: 'OFFER' } }),
+      );
+    });
+
+    it('400s for an outcome on the current search', async () => {
+      prisma.jobSearches.findFirst.mockResolvedValue({ endedAt: null });
+
+      await expect(
+        service.update('user-1', 's1', { outcome: 'OFFER' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.jobSearches.update).not.toHaveBeenCalled();
+    });
+
+    it("404s for someone else's search", async () => {
+      prisma.jobSearches.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.update('user-1', 's1', { name: 'X' }),
+      ).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 

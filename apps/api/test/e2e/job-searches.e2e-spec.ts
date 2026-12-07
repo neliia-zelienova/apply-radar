@@ -172,6 +172,85 @@ describe('Job searches API (e2e)', () => {
       .expect(400);
   });
 
+  it('applications without a search end with the current search', async () => {
+    const [first] = await searches(ann);
+    // Saved by an older API version during a deploy: no search yet.
+    const old = await createApp(ann, { name: 'IKEA', url: '' });
+    await e2e.prisma.applications.update({
+      where: { id: old.id },
+      data: { jobSearchId: null },
+    });
+    expect(await listNames(ann)).toEqual(['IKEA']);
+
+    await startSearch(ann);
+    await startSearch(ann);
+
+    expect(await listNames(ann)).toEqual([]);
+    expect(await listNames(ann, `?jobSearch=${first.id}`)).toEqual(['IKEA']);
+  });
+
+  it('a text search stays within the job search and the archive filter', async () => {
+    await createApp(ann, { name: 'Old Co', url: '' });
+    await startSearch(ann);
+    await createApp(ann, { name: 'New Co', url: '' });
+    await createApp(ann, { name: 'Archived Co', url: '', archived: true });
+
+    expect(await listNames(ann, '?search=co')).toEqual(['New Co']);
+    expect(await listNames(ann, '?search=co&archived=true')).toEqual([
+      'Archived Co',
+    ]);
+    expect(await listNames(ann, '?search=co&jobSearch=all')).toEqual([
+      'New Co',
+      'Old Co',
+    ]);
+  });
+
+  it('400s (not 500) for null instead of a value', async () => {
+    const [current] = await searches(ann);
+    const app = await createApp(ann, { name: 'IKEA', url: '' });
+
+    await request(e2e.http)
+      .post('/api/application')
+      .set(ann)
+      .send({ name: 'X', url: '', jobSearchId: null })
+      .expect(400);
+    await request(e2e.http)
+      .patch(`/api/application/${app.id}`)
+      .set(ann)
+      .send({ jobSearchId: null })
+      .expect(400);
+    const badName = await request(e2e.http)
+      .patch(`/api/job-search/${current.id}`)
+      .set(ann)
+      .send({ name: null })
+      .expect(400);
+    expect((badName.body as { message: string[] }).message[0]).toBe(
+      'name must be a string',
+    );
+    await request(e2e.http)
+      .post('/api/job-search')
+      .set(ann)
+      .send({ outcome: null })
+      .expect(400);
+  });
+
+  it('only an ended search can get an outcome', async () => {
+    const [first] = await searches(ann);
+    await request(e2e.http)
+      .patch(`/api/job-search/${first.id}`)
+      .set(ann)
+      .send({ outcome: 'OFFER' })
+      .expect(400);
+
+    await startSearch(ann);
+    const ended = await request(e2e.http)
+      .patch(`/api/job-search/${first.id}`)
+      .set(ann)
+      .send({ outcome: 'OFFER' })
+      .expect(200);
+    expect((ended.body as JobSearch).outcome).toBe('OFFER');
+  });
+
   it('deleting the account removes its searches', async () => {
     await createApp(ann, { name: 'IKEA', url: '' });
     await startSearch(ann);

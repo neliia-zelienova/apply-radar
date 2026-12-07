@@ -236,24 +236,19 @@ describe('Applications API (e2e)', () => {
       expect(archived.data.map((row) => row.application.name)).toEqual(['Old']);
     });
 
-    // KNOWN BUG (see pagination.service.spec.ts): searching drops the
-    // `archived` filter, so an archived match shows up in the active list.
-    // `it.fails` passes while the bug exists; change it to `it` once fixed.
-    it.fails(
-      'keeps archived applications out of an active-list search',
-      async () => {
-        const old = await create(ann, { name: 'IKEA (old)' });
-        await create(ann, { name: 'IKEA' });
-        await request(e2e.http)
-          .patch(`/api/application/${old.id}`)
-          .set(ann)
-          .send({ archived: true })
-          .expect(200);
+    // Searching used to drop the `archived` filter (see pagination.service.spec.ts).
+    it('keeps archived applications out of an active-list search', async () => {
+      const old = await create(ann, { name: 'IKEA (old)' });
+      await create(ann, { name: 'IKEA' });
+      await request(e2e.http)
+        .patch(`/api/application/${old.id}`)
+        .set(ann)
+        .send({ archived: true })
+        .expect(200);
 
-        const found = await list(ann, '?search=ikea');
-        expect(found.data.map((row) => row.application.name)).toEqual(['IKEA']);
-      },
-    );
+      const found = await list(ann, '?search=ikea');
+      expect(found.data.map((row) => row.application.name)).toEqual(['IKEA']);
+    });
 
     it('includes interviews only when asked', async () => {
       await create(ann, {

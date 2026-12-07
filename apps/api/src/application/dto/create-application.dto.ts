@@ -103,7 +103,8 @@ export class CreateApplicationDto {
     required: false,
   })
   @IsUUID()
-  @IsOptional()
+  // Not @IsOptional(): that also lets null through (a 500 further on).
+  @ValidateIf((_, value) => value !== undefined)
   jobSearchId?: string;
 
   @ApiProperty({
