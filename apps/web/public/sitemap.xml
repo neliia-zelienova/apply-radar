@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Public pages for search engines. If the site moves to another domain, change
+     the host here and in robots.txt, then resubmit it in Search Console. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://blipfer.web.app/</loc></url>
+  <url><loc>https://blipfer.web.app/extension</loc></url>
+  <url><loc>https://blipfer.web.app/about</loc></url>
+  <url><loc>https://blipfer.web.app/privacy</loc></url>
+  <url><loc>https://blipfer.web.app/terms</loc></url>
+</urlset>
