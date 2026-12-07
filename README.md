@@ -185,6 +185,8 @@ jq .host_permissions apps/apply-radar-extension/dist/manifest.json   # ["https:/
 ```
 
 - Raise `version` in `public/manifest.json` for every upload; the store rejects a version it has seen.
+- The store build stops with an error if `VITE_API_URL` or `VITE_WEB_APP_URL` is missing, isn't https
+  or points to localhost, so a package that would send users to localhost can't be built.
 - The store assigns the extension ID on the first upload. Add `https://<id>.chromiumapp.org/oauth2` to the
   OAuth client's redirect URIs and `chrome-extension://<id>` to `cors_origins` (Terraform). The build
   doesn't contain the ID, so no rebuild is needed.
