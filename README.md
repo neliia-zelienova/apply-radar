@@ -88,7 +88,9 @@ extension is never switched automatically.
 
 ### Hosting
 
-The web app is on **Firebase Hosting** (`<site>.web.app`), configured in `apps/web/firebase.json`.
+The web app is on **Firebase Hosting**, configured in `apps/web/firebase.json`: `blipfer.web.app` is
+the main site, and `apply-radar.web.app` (the app's old name) gets the same deploy, so old links and
+installed extension versions that call `apply-radar.web.app/api` keep working.
 Hosting serves the built web app and forwards every `/api/**` request to the Cloud Run `api` service,
 so in production the web app and the API share one origin:
 
