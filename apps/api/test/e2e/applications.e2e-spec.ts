@@ -236,24 +236,19 @@ describe('Applications API (e2e)', () => {
       expect(archived.data.map((row) => row.application.name)).toEqual(['Old']);
     });
 
-    // KNOWN BUG (see pagination.service.spec.ts): searching drops the
-    // `archived` filter, so an archived match shows up in the active list.
-    // `it.fails` passes while the bug exists; change it to `it` once fixed.
-    it.fails(
-      'keeps archived applications out of an active-list search',
-      async () => {
-        const old = await create(ann, { name: 'IKEA (old)' });
-        await create(ann, { name: 'IKEA' });
-        await request(e2e.http)
-          .patch(`/api/application/${old.id}`)
-          .set(ann)
-          .send({ archived: true })
-          .expect(200);
+    // Searching used to drop the `archived` filter (see pagination.service.spec.ts).
+    it('keeps archived applications out of an active-list search', async () => {
+      const old = await create(ann, { name: 'IKEA (old)' });
+      await create(ann, { name: 'IKEA' });
+      await request(e2e.http)
+        .patch(`/api/application/${old.id}`)
+        .set(ann)
+        .send({ archived: true })
+        .expect(200);
 
-        const found = await list(ann, '?search=ikea');
-        expect(found.data.map((row) => row.application.name)).toEqual(['IKEA']);
-      },
-    );
+      const found = await list(ann, '?search=ikea');
+      expect(found.data.map((row) => row.application.name)).toEqual(['IKEA']);
+    });
 
     it('includes interviews only when asked', async () => {
       await create(ann, {
@@ -311,6 +306,86 @@ describe('Applications API (e2e)', () => {
         where: { id: created.id },
       });
       expect(row.createdAt.toISOString()).toBe('2026-01-15T08:30:00.000Z');
+    });
+  });
+  describe('status history', () => {
+    const history = (applicationId: string) =>
+      e2e.prisma.applicationStatusChanges.findMany({
+        where: { applicationId },
+        orderBy: { changedAt: 'asc' },
+        select: { fromStatus: true, toStatus: true },
+      });
+    const patch = (id: string, body: Record<string, unknown>) =>
+      request(e2e.http)
+        .patch(`/api/application/${id}`)
+        .set(ann)
+        .send(body)
+        .expect(200);
+
+    it('records the start and every real status change, nothing else', async () => {
+      const app = await create(ann, { name: 'IKEA', url: '' });
+      await patch(app.id, { notes: 'Applied via the careers site' });
+      await patch(app.id, { status: 'INTERVIEW' });
+      await patch(app.id, { status: 'INTERVIEW', favorite: true });
+      await patch(app.id, { status: 'OFFERED' });
+
+      expect(await history(app.id)).toEqual([
+        { fromStatus: null, toStatus: 'PENDING' },
+        { fromStatus: 'PENDING', toStatus: 'INTERVIEW' },
+        { fromStatus: 'INTERVIEW', toStatus: 'OFFERED' },
+      ]);
+    });
+
+    it('dates the first row with a client-supplied createdAt (data created offline)', async () => {
+      const app = await create(ann, {
+        name: 'IKEA',
+        url: '',
+        status: 'INTERVIEW',
+        createdAt: '2026-01-15T08:30:00.000Z',
+      });
+      const [first] = await e2e.prisma.applicationStatusChanges.findMany({
+        where: { applicationId: app.id },
+      });
+      expect(first.changedAt.toISOString()).toBe('2026-01-15T08:30:00.000Z');
+    });
+
+    it('sees a status saved by a concurrent update (reads under a row lock)', async () => {
+      const app = await create(ann, { name: 'IKEA', url: '' });
+      let saving: Promise<unknown> = Promise.resolve();
+      // Another writer holds the row while the PATCH starts, then saves INTERVIEW.
+      await e2e.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM applications WHERE id = ${app.id} FOR UPDATE`;
+        saving = patch(app.id, { status: 'OFFERED' }).then(() => undefined);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        await tx.applications.update({
+          where: { id: app.id },
+          data: { status: 'INTERVIEW' },
+        });
+      });
+      await saving;
+
+      // Without the lock the PATCH would have read PENDING before waiting.
+      expect(await history(app.id)).toEqual([
+        { fromStatus: null, toStatus: 'PENDING' },
+        { fromStatus: 'INTERVIEW', toStatus: 'OFFERED' },
+      ]);
+    });
+
+    it('is deleted together with the application', async () => {
+      const app = await create(ann, {
+        name: 'IKEA',
+        url: '',
+        status: 'REJECTED',
+      });
+      expect(await history(app.id)).toEqual([
+        { fromStatus: null, toStatus: 'REJECTED' },
+      ]);
+
+      await request(e2e.http)
+        .delete(`/api/application/${app.id}`)
+        .set(ann)
+        .expect(200);
+      expect(await history(app.id)).toEqual([]);
     });
   });
 });

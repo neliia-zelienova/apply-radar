@@ -126,7 +126,16 @@ export const DialogFooter = ({
 }) => (
   <div
     className={classNames(
-      "mt-6 flex items-center justify-end gap-2",
+      "flex items-center justify-end gap-2",
+      // Pinned to the bottom of the dialog, so the actions stay visible when a
+      // tall form scrolls (e.g. in the extension's short side panel). It
+      // reaches into DialogContent's padding (p-6) to cover what scrolls under;
+      // -bottom-6 because sticky offsets count from inside that padding.
+      "sticky -bottom-6 z-10 -mx-6 -mb-6 mt-3 bg-white px-6 pb-6 pt-3 dark:bg-[#0f1829]",
+      // A soft fade above it over the content scrolling underneath (invisible
+      // when nothing does: it sits on the dialog's own background).
+      "before:pointer-events-none before:absolute before:inset-x-0 before:-top-4 before:h-4",
+      "before:bg-linear-to-t before:from-white before:to-transparent dark:before:from-[#0f1829]",
       className
     )}
   >

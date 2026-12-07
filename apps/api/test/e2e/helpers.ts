@@ -86,7 +86,7 @@ export const createE2eApp = async (): Promise<E2eApp> => {
 /** Empties every table the tests write to (keeps the migrations table). */
 export const resetDatabase = async (prisma: PrismaService) => {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE application_interviews, user_applications, interviews, applications, users, pages CASCADE',
+    'TRUNCATE TABLE application_status_changes, application_interviews, user_applications, interviews, applications, job_searches, users, pages CASCADE',
   );
 };
 

@@ -137,11 +137,9 @@ describe('PaginationService.paginateNested', () => {
     expect(model.count).toHaveBeenCalledWith({ where });
   });
 
-  // KNOWN BUG: the search filter overwrites `nestedWhere.application`, so
-  // ApplicationService.findAll loses `archived` while searching (archived
-  // applications show up in the active list). `it.fails` passes while the bug
-  // exists; once it's fixed this starts failing: then change it to `it`.
-  it.fails('a search keeps a filter on the same nested path', async () => {
+  // The search used to replace `nestedWhere.application`, so findAll lost
+  // `archived` and the job search filter while searching.
+  it('a search keeps a filter on the same nested path', async () => {
     const model = delegate();
     await service.paginateNested(
       {
@@ -157,8 +155,10 @@ describe('PaginationService.paginateNested', () => {
         where: {
           userId: 'u1',
           application: {
-            archived: false,
-            OR: [{ name: { contains: 'ikea', mode: 'insensitive' } }],
+            AND: [
+              { archived: false },
+              { OR: [{ name: { contains: 'ikea', mode: 'insensitive' } }] },
+            ],
           },
         },
       }),
