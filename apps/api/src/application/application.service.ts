@@ -15,6 +15,10 @@ import {
   PaginationResultDto,
 } from 'src/common';
 import { AiService } from './ai.service';
+import {
+  CURRENT_JOB_SEARCH,
+  JobSearchService,
+} from 'src/job-search/job-search.service';
 import { ParseApplicationFromTextDto } from './dto/parse-application-from-text.dto';
 import {
   ApplicationResult,
@@ -28,6 +32,7 @@ export class ApplicationService {
     private readonly prisma: PrismaService,
     private readonly paginationService: PaginationService,
     private readonly aiService: AiService,
+    private readonly jobSearchService: JobSearchService,
   ) {}
 
   /**
@@ -59,11 +64,14 @@ export class ApplicationService {
       }
     }
 
+    // The given search (if it's the user's), otherwise the current one.
+    const jobSearchId = await this.resolveJobSearch(userId, fields.jobSearchId);
+
     const applicationId = await this.prisma.$transaction(async (tx) => {
       const application = await tx.applications.create({
         data: {
           ...(id && { id }),
-          ...this.toApplicationData(fields),
+          ...this.toApplicationData({ ...fields, jobSearchId }),
           name: fields.name,
           url: fields.url ?? '',
         },
@@ -109,9 +117,12 @@ export class ApplicationService {
     const safeNotes =
       typeof notes === 'string' ? notes.trim().slice(0, 500) : '';
 
+    const jobSearchId = await this.jobSearchService.currentId(userId);
+
     return await this.prisma.$transaction(async (tx) => {
       const application = await tx.applications.create({
         data: {
+          jobSearch: { connect: { id: jobSearchId } },
           name: safeName,
           description: safeDescription,
           url: body.url ?? '',
@@ -138,13 +149,18 @@ export class ApplicationService {
     query: PaginationQueryDto,
     includeInterviews: boolean = false,
     listArchived: boolean = false,
+    /** "current" (default), "all" or a job search id. */
+    jobSearch: string = 'current',
   ): Promise<PaginationResultDto<UserApplicationResult>> {
     return await this.paginationService.paginateNested(
       {
         nestedModel: this.prisma.userApplications,
         nestedWhere: {
           userId,
-          application: { archived: listArchived },
+          application: {
+            archived: listArchived,
+            ...(await this.jobSearchFilter(userId, jobSearch)),
+          },
         },
         nestedInclude: {
           application: {
@@ -246,6 +262,12 @@ export class ApplicationService {
   ): Promise<Application> {
     await this.assertOwned(id, userId);
     const { interviews, ...fields } = body;
+    // Moving it to another search ("Move to current search"): the user's own,
+    // or "current". Null counts as not sent.
+    const jobSearchId =
+      fields.jobSearchId == null
+        ? undefined
+        : await this.resolveJobSearch(userId, fields.jobSearchId);
 
     await this.prisma.$transaction(async (tx) => {
       // The status before this update, to record a change (only when it differs).
@@ -258,7 +280,7 @@ export class ApplicationService {
           : [];
       await tx.applications.update({
         where: { id },
-        data: this.toApplicationData(fields),
+        data: this.toApplicationData({ ...fields, jobSearchId }),
       });
       if (
         before &&
@@ -315,6 +337,42 @@ export class ApplicationService {
     });
   }
 
+  /**
+   * The given job search if it's the user's (else 404); the current one when
+   * none is given (or null) or for "current". "current" is resolved here, not
+   * by the client, so a client that missed a new search can't move an
+   * application into the one that just ended.
+   */
+  private async resolveJobSearch(
+    userId: string,
+    jobSearchId: string | null | undefined,
+  ): Promise<string> {
+    if (jobSearchId == null || jobSearchId === CURRENT_JOB_SEARCH) {
+      return this.jobSearchService.currentId(userId);
+    }
+    await this.jobSearchService.assertOwned(userId, jobSearchId);
+    return jobSearchId;
+  }
+
+  /**
+   * Which applications a list shows: the current search (default; also those
+   * without a search, saved by an older API version during a deploy, until
+   * JobSearchService attaches them to one), every search ("all"), or one
+   * search by id.
+   */
+  private async jobSearchFilter(
+    userId: string,
+    jobSearch: string,
+  ): Promise<Prisma.ApplicationsWhereInput> {
+    if (jobSearch === 'all') return {};
+    if (jobSearch === CURRENT_JOB_SEARCH) {
+      const currentId = await this.jobSearchService.currentId(userId);
+      return { OR: [{ jobSearchId: currentId }, { jobSearchId: null }] };
+    }
+    await this.jobSearchService.assertOwned(userId, jobSearch);
+    return { jobSearchId: jobSearch };
+  }
+
   private async assertOwned(id: string, userId: string): Promise<void> {
     const userApplication = await this.prisma.userApplications.findUnique({
       where: { userId_applicationId: { userId, applicationId: id } },
@@ -351,6 +409,9 @@ export class ApplicationService {
       ...(fields.archived !== undefined && { archived: fields.archived }),
       ...(fields.createdAt !== undefined && {
         createdAt: new Date(fields.createdAt),
+      }),
+      ...(fields.jobSearchId !== undefined && {
+        jobSearch: { connect: { id: fields.jobSearchId } },
       }),
     };
   }

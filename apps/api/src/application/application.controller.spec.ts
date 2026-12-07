@@ -90,12 +90,14 @@ describe('ApplicationController', () => {
       { page: 1, limit: 100 },
       'interviews',
       'true',
+      'all',
     );
     expect(applicationService.findAll).toHaveBeenCalledWith(
       'user-1',
       { page: 1, limit: 100 },
       true,
       true,
+      'all',
     );
   });
 });

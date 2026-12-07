@@ -183,27 +183,30 @@ const serveFixtures = () =>
   const manifest = await sw.evaluate(() => chrome.runtime.getManifest());
   check("Manifest: activeTab + module worker + optional hosts", manifest.permissions.includes("activeTab") && manifest.background.type === "module" && manifest.optional_host_permissions.includes("https://*/*"));
 
-  // 6. On the web dashboard itself, "From this page" is hidden (and comes back elsewhere)
+  // 6. On the web dashboard itself, "From this page" is disabled, not hidden (enabled again elsewhere)
   const bundle = [EXT, path.join(EXT, "assets")]
     .filter((dir) => fs.existsSync(dir))
     .flatMap((dir) => fs.readdirSync(dir).filter((f) => f.endsWith(".js")).map((f) => fs.readFileSync(path.join(dir, f), "utf8")))
     .join("\n");
   // WEB_APP_URL as built (from VITE_WEB_APP_URL).
   const WEB = (bundle.match(/"(https?:\/\/[^"]+)"\.replace\(\/\\\/\+\$\/,""\)/) || [])[1];
-  const pageButton = panel.getByRole("button", { name: "Add application from this page" });
   if (!WEB) {
-    check("Hidden on the web app", false, "WEB_APP_URL not found in the bundle");
+    check("Disabled on the web app", false, "WEB_APP_URL not found in the bundle");
   } else {
     const showTab = (u) => panel.evaluate((url) => { chrome.tabs.query = async () => [{ id: 1, url }]; }, u);
     await showTab(`${WEB}/`);
     await job.goto(`${WEB}/`).catch(() => {}); // the navigation fires tabs.onUpdated -> re-check
-    const hidden = await pageButton.waitFor({ state: "detached", timeout: 5000 }).then(() => true, () => false);
-    check("'From this page' hidden on the web app", hidden, WEB);
+    const disabled = await panel
+      .waitForFunction(() => document.querySelector('[aria-label="Add application from this page"]')?.disabled === true, null, { timeout: 5000 })
+      .then(() => true, () => false);
+    check("'From this page' disabled (still shown) on the web app", disabled, WEB);
     await panel.screenshot({ path: `${OUT}/04-on-web-app.png` });
     await showTab(`${SITE}/job-plain.html`);
     await job.goto(`${SITE}/job-plain.html`);
-    const back = await pageButton.waitFor({ timeout: 5000 }).then(() => true, () => false);
-    check("…and shown again on other pages", back);
+    const back = await panel
+      .waitForFunction(() => document.querySelector('[aria-label="Add application from this page"]')?.disabled === false, null, { timeout: 5000 })
+      .then(() => true, () => false);
+    check("…and enabled again on other pages", back);
   }
 
   console.log(results.join("\n"));
