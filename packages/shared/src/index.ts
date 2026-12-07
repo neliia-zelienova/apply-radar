@@ -22,6 +22,7 @@ export {
   type JobSearch,
   type JobSearchScope,
 } from "./types/job-search";
+export { searchPeriod, searchTitle } from "./utils/job-search";
 export { getStatusLabel } from "./utils/status";
 export {
   toDateInputValue,

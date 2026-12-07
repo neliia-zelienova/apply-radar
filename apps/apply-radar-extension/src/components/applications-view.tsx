@@ -11,6 +11,9 @@ import {
   SortMenu,
   type useApplicationsStore,
 } from "@apply-radar/ui";
+import { useAuthContext } from "../context/auth-context";
+import { useCurrentJobSearch } from "../hooks/use-current-job-search";
+import { CurrentSearch } from "./current-search";
 import { LoadingView } from "./loading-view";
 
 type Store = ReturnType<typeof useApplicationsStore>;
@@ -38,6 +41,9 @@ export const ApplicationsView = ({
   const [showArchived, setShowArchived] = useState(false);
   // "Add one here" in the empty list: a key while its form is open, else 0.
   const [addingFromEmpty, setAddingFromEmpty] = useState(0);
+  // Only accounts have job searches; applications on this device have none.
+  const { authType, userId } = useAuthContext();
+  const currentSearch = useCurrentJobSearch(authType === "google" && userId ? userId : null);
 
   const toggleStatus = (status: ApplicationStatus) =>
     setHidden((prev) => {
@@ -95,6 +101,7 @@ export const ApplicationsView = ({
       >
         <SortMenu sortBy={sortBy} sortOrder={sortOrder} onChange={onSort} />
       </ApplicationsToolbar>
+      {currentSearch && <CurrentSearch search={currentSearch} />}
       <ApplicationList
         applications={listed}
         onUpdate={store.updateApplication}
