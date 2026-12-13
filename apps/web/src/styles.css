@@ -172,23 +172,25 @@ body {
    above the toolbar, which then sticks under the greeting
    ([data-overview-folded]). Nothing changes size, so the page never
    jumps.
-   The fixed parts sit on the page's own color (with a soft edge), so
-   what scrolls under them is simply covered: the browser scrolls on
-   its own thread, and anything a script fades would trail a fast
-   flick.
+   The greeting and the toolbar have no background, so the whole radar
+   shows through them; what scrolls under them (the card, the list)
+   fades out at their bottom edge instead (--fade-at, set from the
+   scroll; on a very fast flick it can trail for a frame).
 ----------------------------------------------------------- */
 
-.dashboard-head {
-  background: var(--bg-app);
-}
-.dashboard-head::after {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  top: 100%;
-  height: 16px;
-  background: linear-gradient(var(--bg-app), transparent);
-  pointer-events: none;
+.dashboard-content,
+.dashboard-overview {
+  --fade-at: 0px;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent calc(var(--fade-at) - 12px),
+    #000 var(--fade-at)
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent calc(var(--fade-at) - 12px),
+    #000 var(--fade-at)
+  );
 }
 
 .dashboard-overview {
@@ -202,30 +204,6 @@ body {
   /* The strip fades in over the card's last stretch, where it lands. */
   --fold-in: clamp(0, (var(--fold) - 0.7) / 0.3, 1);
 }
-/* Behind the toolbar, with a soft edge below it. */
-.dashboard-toolbar::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset-inline: 0;
-  top: 0;
-  bottom: -12px;
-  background: linear-gradient(var(--bg-app) calc(100% - 12px), transparent);
-  pointer-events: none;
-}
-/* Behind the strip, once it shows (before that, the card is there). */
-.dashboard-toolbar::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset-inline: 0;
-  bottom: 100%;
-  height: var(--strip-h, 0px);
-  background: var(--bg-app);
-  opacity: var(--fold-in);
-  pointer-events: none;
-}
-
 .overview-card {
   transform-origin: 50% 0;
   transform: translateY(calc(var(--fold-late) * -16px)) scale(calc(1 - var(--fold-late) * 0.06));

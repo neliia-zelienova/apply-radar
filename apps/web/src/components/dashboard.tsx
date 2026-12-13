@@ -109,6 +109,49 @@ const scrollPageTo = (top: number) => {
   window.scrollTo({ top, behavior: reduce ? "auto" : "smooth" });
 };
 
+/**
+ * What scrolls up under a stuck part (the card under the greeting, the list
+ * under the toolbar) fades out at that part's bottom edge: they have no
+ * background, so the page's radar shows through them. `--fade-at` is that edge
+ * in the content's coordinates, set straight on the style (no re-render while
+ * scrolling); see `.dashboard-content` in styles.css.
+ * A script follows the scroll here, so on a very fast flick the edge can trail
+ * for a frame.
+ */
+const useFadeUnderTop = (
+  contentRef: RefObject<HTMLElement | null>,
+  topRef: RefObject<HTMLElement | null>,
+  /** Both are rendered (measure again when they appear). */
+  mounted = true,
+) => {
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const content = contentRef.current;
+      const top = topRef.current;
+      if (!content || !top) return;
+      const edge = top.getBoundingClientRect().bottom - content.getBoundingClientRect().top;
+      content.style.setProperty("--fade-at", `${Math.round(edge)}px`);
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    // The top can change height (e.g. the column labels come and go).
+    const observer = new ResizeObserver(schedule);
+    if (topRef.current) observer.observe(topRef.current);
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      cancelAnimationFrame(frame);
+    };
+  }, [contentRef, topRef, mounted]);
+};
+
 /** Element height, kept up to date. `mounted`: the element is rendered (measure again when it appears). */
 const useHeight = (ref: RefObject<HTMLElement | null>, mounted = true) => {
   const [height, setHeight] = useState(0);
@@ -208,8 +251,11 @@ export const Dashboard = ({
     toolbarRef,
     toolbarTop,
   );
+  const contentRef = useRef<HTMLDivElement>(null);
   const footerRef = useRef<HTMLElement>(null);
   const footerHeight = useHeight(footerRef);
+  useFadeUnderTop(cardRef, headRef, showContent && !isPhone);
+  useFadeUnderTop(contentRef, toolbarRef, showContent);
 
   const viewSearch = (id: string | null) => {
     setRadarSelected(null);
@@ -289,10 +335,9 @@ export const Dashboard = ({
 
   return (
     <>
-      {/* Header and greeting: always in place (phones: they scroll away), on the
-          page's own color, so what scrolls under them is simply covered (no
-          script has to keep up with the scroll); see .dashboard-head. */}
-      <div ref={headRef} className={isPhone ? "relative z-40" : "dashboard-head sticky top-0 z-40"}>
+      {/* Header and greeting: always in place (phones: they scroll away). No
+          background: the card fades out under them (useFadeUnderTop). */}
+      <div ref={headRef} className={isPhone ? "relative z-40" : "sticky top-0 z-40"}>
         {/* Same header as the extension, minus its sweep (the page background moves). */}
         <AppHeader
           animated={false}
@@ -387,7 +432,7 @@ export const Dashboard = ({
           ) : (
             // Radar and numbers: scroll up with the page under the greeting,
             // sinking back on the way (--fold, see .overview-card in styles.css).
-            <div ref={cardRef} className="dashboard-overview mx-auto max-w-6xl px-[18px] pt-4">
+            <div ref={cardRef} className="dashboard-overview mx-auto -mb-6 max-w-6xl px-[18px] pb-6 pt-4">
               <OverviewCard
                 applications={store.allApplications}
                 search={search}
@@ -407,11 +452,7 @@ export const Dashboard = ({
           <div
             ref={toolbarRef}
             className={isPhone ? "relative z-30" : "dashboard-toolbar sticky z-30"}
-            style={
-              isPhone
-                ? undefined
-                : ({ top: toolbarTop, "--strip-h": `${miniHeight}px` } as CSSProperties)
-            }
+            style={isPhone ? undefined : { top: toolbarTop }}
             data-overview-folded={folded || undefined}
           >
             <div className="relative mx-auto max-w-6xl px-[18px] pb-3 pt-4">
@@ -457,7 +498,10 @@ export const Dashboard = ({
 
       {/* Only the visible parts are data-radar-avoid (not this column), so background
           blips can still show in the empty space around and between them. */}
+      {/* The list and the footer fade out under the toolbar together. */}
       <div
+        ref={contentRef}
+        className="dashboard-content"
         // Rows opened from the radar scroll to just under the folded top.
         style={{ "--sticky-top": `${isPhone ? 0 : foldedTopHeight}px` } as CSSProperties}
       >
