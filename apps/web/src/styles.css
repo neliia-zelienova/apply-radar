@@ -165,18 +165,20 @@ body {
 }
 
 /* -----------------------------------------------------------
-   Dashboard: the header, greeting, overview and toolbar stay in
-   place (dashboard.tsx). Once the page scrolls, the overview folds
-   into a strip (or by hand): the full card's slot closes while the
-   card sinks back and its radar turns away, and the strip's slot
-   opens. [data-overview-collapsed] comes from the dashboard;
-   520ms = OVERVIEW_SLIDE_MS.
-   Only the header has a background: the list fades out at the
-   fixed part's bottom edge (--fade-at, set from the scroll), in its
-   empty bottom padding.
+   Dashboard (dashboard.tsx): the header and greeting stay in place.
+   The overview card scrolls up with the page; on the way it sinks back
+   and its radar turns away, following the scroll (--fold: 0 at the
+   top, 1 where the toolbar sticks), while the folded strip fades in
+   above the toolbar, which then sticks under the greeting
+   ([data-overview-folded]). Nothing changes size, so the page never
+   jumps.
+   Only the header has a background: what scrolls under the greeting
+   or the toolbar fades out at its bottom edge (--fade-at, set from the
+   scroll).
 ----------------------------------------------------------- */
 
-.dashboard-content {
+.dashboard-content,
+.dashboard-overview {
   --fade-at: 0px;
   -webkit-mask-image: linear-gradient(
     to bottom,
@@ -190,74 +192,39 @@ body {
   );
 }
 
-/* Each slot clips what it holds while it opens or closes (with room for the
-   card's shadow where overflow-clip-margin is supported). */
-.overview-clip {
-  min-height: 0;
-  overflow: clip;
-  overflow-clip-margin: 24px;
-}
-
-.overview-slot,
-.overview-mini-slot {
-  display: grid;
-  transition: grid-template-rows 520ms cubic-bezier(0.32, 0.72, 0, 1);
-}
-.overview-slot {
-  grid-template-rows: 1fr;
-}
-[data-overview-collapsed] .overview-slot {
-  grid-template-rows: 0fr;
-}
-.overview-mini-slot {
-  grid-template-rows: 0fr;
-}
-[data-overview-collapsed] .overview-mini-slot {
-  grid-template-rows: 1fr;
+.dashboard-overview {
+  --fold: 0;
+  /* The effects start once the card is a third of the way up. */
+  --fold-late: clamp(0, (var(--fold) - 0.35) / 0.65, 1);
 }
 
 .overview-card {
   transform-origin: 50% 0;
-  transition:
-    transform 520ms cubic-bezier(0.32, 0.72, 0, 1),
-    opacity 300ms ease;
-}
-[data-overview-collapsed] .overview-card {
-  transform: translateY(-16px) scale(0.94);
-  opacity: 0;
+  transform: translateY(calc(var(--fold-late) * -16px)) scale(calc(1 - var(--fold-late) * 0.06));
+  opacity: calc(1 - var(--fold-late));
 }
 .overview-card__radar {
   transform-origin: 50% 50%;
-  transition:
-    transform 480ms cubic-bezier(0.32, 0.72, 0, 1),
-    opacity 320ms ease,
-    filter 480ms ease;
-}
-[data-overview-collapsed] .overview-card__radar {
-  transform: scale(0.6) rotate(-45deg);
-  opacity: 0;
-  filter: blur(4px);
+  transform: scale(calc(1 - var(--fold-late) * 0.4)) rotate(calc(var(--fold-late) * -45deg));
+  opacity: calc(1 - var(--fold-late));
 }
 
-.overview-mini-slot .overview-clip > * {
-  opacity: 0;
-  transform: translateY(-10px) scale(0.98);
-  transition:
-    opacity 240ms ease,
-    transform 520ms cubic-bezier(0.32, 0.72, 0, 1);
+/* The strip fades in over the card's last stretch, where it lands. */
+.overview-mini {
+  --fold: 0;
+  --fold-in: clamp(0, (var(--fold) - 0.7) / 0.3, 1);
+  opacity: var(--fold-in);
+  transform: translateY(calc((1 - var(--fold-in)) * -10px)) scale(calc(0.98 + var(--fold-in) * 0.02));
+  pointer-events: none;
 }
-[data-overview-collapsed] .overview-mini-slot .overview-clip > * {
-  opacity: 1;
-  transform: none;
-  transition-delay: 120ms, 0s;
+[data-overview-folded] .overview-mini {
+  pointer-events: auto;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .overview-slot,
-  .overview-mini-slot,
   .overview-card,
   .overview-card__radar,
-  .overview-mini-slot .overview-clip > * {
-    transition: none;
+  .overview-mini {
+    transform: none;
   }
 }
