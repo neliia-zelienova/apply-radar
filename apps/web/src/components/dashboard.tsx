@@ -46,9 +46,9 @@ import { SiteFooter } from "./site-footer";
 /**
  * The overview folds as the page scrolls, following the scroll: the card goes
  * up with the page, sinking back, while the strip above the toolbar fades in
- * (`--fold` on `cardRef` and `stripRef`: 0 at the top, 1 at the fold point,
- * where the toolbar sticks under the room kept for the strip; see
- * `.overview-card` in styles.css). `folded`: the toolbar has stuck, so the strip
+ * (`--fold` on `cardRef` and on `stripRef`, which holds the strip: 0 at the
+ * top, 1 at the fold point, where the toolbar sticks under the room kept for
+ * the strip; see `.overview-card` in styles.css). `folded`: the toolbar has stuck, so the strip
  * can be clicked. It only reads the scroll, so nothing moves on its own and the
  * page keeps its height.
  * `markRef`: an empty element right above the toolbar, where the toolbar would
@@ -107,46 +107,6 @@ const useOverviewFold = (
 const scrollPageTo = (top: number) => {
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   window.scrollTo({ top, behavior: reduce ? "auto" : "smooth" });
-};
-
-/**
- * What scrolls up under a fixed part without a background (the card under the
- * greeting, the list under the toolbar) fades out at that part's bottom edge.
- * `--fade-at` is that edge in the content's coordinates, set straight on the
- * style (no re-render while scrolling); see `.dashboard-content` in styles.css.
- */
-const useFadeUnderTop = (
-  contentRef: RefObject<HTMLElement | null>,
-  topRef: RefObject<HTMLElement | null>,
-  /** Both are rendered (measure again when they appear). */
-  mounted = true,
-) => {
-  useEffect(() => {
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      const content = contentRef.current;
-      const top = topRef.current;
-      if (!content || !top) return;
-      const edge = top.getBoundingClientRect().bottom - content.getBoundingClientRect().top;
-      content.style.setProperty("--fade-at", `${Math.round(edge)}px`);
-    };
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(update);
-    };
-    update();
-    // The top can change height (e.g. the column labels come and go).
-    const observer = new ResizeObserver(schedule);
-    if (topRef.current) observer.observe(topRef.current);
-    window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
-      cancelAnimationFrame(frame);
-    };
-  }, [contentRef, topRef, mounted]);
 };
 
 /** Element height, kept up to date. `mounted`: the element is rendered (measure again when it appears). */
@@ -245,15 +205,11 @@ export const Dashboard = ({
     showContent && !isPhone,
     toolbarMarkRef,
     cardRef,
-    miniRef,
+    toolbarRef,
     toolbarTop,
   );
-  const contentRef = useRef<HTMLDivElement>(null);
   const footerRef = useRef<HTMLElement>(null);
   const footerHeight = useHeight(footerRef);
-  // The card fades out under the greeting, the list under the toolbar.
-  useFadeUnderTop(cardRef, headRef, showContent && !isPhone);
-  useFadeUnderTop(contentRef, toolbarRef, showContent);
 
   const viewSearch = (id: string | null) => {
     setRadarSelected(null);
@@ -333,10 +289,10 @@ export const Dashboard = ({
 
   return (
     <>
-      {/* Header and greeting: always in place (phones: they scroll away). Only
-          the header has a background: what scrolls under the greeting fades out
-          at its bottom edge instead (.dashboard-content, .dashboard-overview). */}
-      <div ref={headRef} className={isPhone ? "relative z-40" : "sticky top-0 z-40"}>
+      {/* Header and greeting: always in place (phones: they scroll away), on the
+          page's own color, so what scrolls under them is simply covered (no
+          script has to keep up with the scroll); see .dashboard-head. */}
+      <div ref={headRef} className={isPhone ? "relative z-40" : "dashboard-head sticky top-0 z-40"}>
         {/* Same header as the extension, minus its sweep (the page background moves). */}
         <AppHeader
           animated={false}
@@ -429,10 +385,9 @@ export const Dashboard = ({
               <OverviewMini applications={store.allApplications} />
             </div>
           ) : (
-            // Radar and numbers: scroll up with the page, sinking back on the way
-            // (--fold, see .overview-card in styles.css), and fade out under the
-            // greeting. pb/-mb: room for the card's shadow inside the fade mask.
-            <div ref={cardRef} className="dashboard-overview mx-auto -mb-6 max-w-6xl px-[18px] pb-6 pt-4">
+            // Radar and numbers: scroll up with the page under the greeting,
+            // sinking back on the way (--fold, see .overview-card in styles.css).
+            <div ref={cardRef} className="dashboard-overview mx-auto max-w-6xl px-[18px] pt-4">
               <OverviewCard
                 applications={store.allApplications}
                 search={search}
@@ -451,55 +406,58 @@ export const Dashboard = ({
               above it as the card goes (off the layout, so nothing below moves). */}
           <div
             ref={toolbarRef}
-            className={`${isPhone ? "relative" : "sticky"} z-30 mx-auto max-w-6xl px-[18px] pb-3 pt-4`}
-            style={isPhone ? undefined : { top: toolbarTop }}
+            className={isPhone ? "relative z-30" : "dashboard-toolbar sticky z-30"}
+            style={
+              isPhone
+                ? undefined
+                : ({ top: toolbarTop, "--strip-h": `${miniHeight}px` } as CSSProperties)
+            }
             data-overview-folded={folded || undefined}
           >
-            {!isPhone && (
-              <div
-                ref={miniRef}
-                className="overview-mini absolute inset-x-[18px] bottom-full pt-4"
-                inert={!folded}
-              >
-                <OverviewMini
-                  applications={store.allApplications}
-                  onExpand={() => scrollPageTo(0)}
-                />
-              </div>
-            )}
-            <ApplicationsToolbar
-              search={search}
-              onSearch={setSearch}
-              counts={counts}
-              hidden={hidden}
-              onToggleStatus={toggleStatus}
-              archived={{
-                count: archivedCount,
-                shown: showArchived,
-                onToggle: () => setShowArchived((v) => !v),
-              }}
-            >
-              <SortMenu
-                sortBy={sortBy}
-                sortOrder={sortOrder}
-                onChange={(by, order) => {
-                  setSortBy(by);
-                  setSortOrder(order);
+            <div className="relative mx-auto max-w-6xl px-[18px] pb-3 pt-4">
+              {!isPhone && (
+                <div
+                  ref={miniRef}
+                  className="overview-mini absolute inset-x-0 bottom-full px-[18px] pt-4"
+                  inert={!folded}
+                >
+                  <OverviewMini
+                    applications={store.allApplications}
+                    onExpand={() => scrollPageTo(0)}
+                  />
+                </div>
+              )}
+              <ApplicationsToolbar
+                search={search}
+                onSearch={setSearch}
+                counts={counts}
+                hidden={hidden}
+                onToggleStatus={toggleStatus}
+                archived={{
+                  count: archivedCount,
+                  shown: showArchived,
+                  onToggle: () => setShowArchived((v) => !v),
                 }}
-              />
-            </ApplicationsToolbar>
-            {/* Column labels stay with the toolbar, over the scrolling rows. */}
-            {listed.length > 0 && <ApplicationListColumns className="mt-4" />}
+              >
+                <SortMenu
+                  sortBy={sortBy}
+                  sortOrder={sortOrder}
+                  onChange={(by, order) => {
+                    setSortBy(by);
+                    setSortOrder(order);
+                  }}
+                />
+              </ApplicationsToolbar>
+              {/* Column labels stay with the toolbar, over the scrolling rows. */}
+              {listed.length > 0 && <ApplicationListColumns className="mt-4" />}
+            </div>
           </div>
         </>
       )}
 
       {/* Only the visible parts are data-radar-avoid (not this column), so background
           blips can still show in the empty space around and between them. */}
-      {/* The list and the footer fade out under the fixed top together. */}
       <div
-        ref={contentRef}
-        className="dashboard-content"
         // Rows opened from the radar scroll to just under the folded top.
         style={{ "--sticky-top": `${isPhone ? 0 : foldedTopHeight}px` } as CSSProperties}
       >
