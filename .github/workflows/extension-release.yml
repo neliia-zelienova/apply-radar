@@ -1,0 +1,98 @@
+# Builds the extension package for the stores. Uploading it is done by hand.
+#
+# Run it by hand: Actions → Extension release → Run workflow, branch main.
+#
+# Before a run, raise "version" in apps/apply-radar-extension/public/manifest.json
+# and merge it to main. The run builds with the production URLs, saves the
+# package as an artifact on the run page and tags the commit ext-v<version>.
+# A version that already has its tag is refused.
+#
+# Then download the artifact (it's the store zip: manifest.json at the top) and
+# upload it in the Chrome Web Store / Edge Add-ons dashboards.
+#
+# Settings: variable GOOGLE_OAUTH_CLIENT_ID (already used by CI).
+
+name: Extension release
+
+on: workflow_dispatch
+
+concurrency: { group: extension-release, cancel-in-progress: false }
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # push the ext-v<version> tag
+    env:
+      EXT_DIR: apps/apply-radar-extension
+      # The production addresses. The store build refuses missing or localhost ones.
+      VITE_API_URL: https://blipfer.web.app/api
+      VITE_WEB_APP_URL: https://blipfer.web.app
+      VITE_GOOGLE_OAUTH_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_CLIENT_ID }}
+
+    steps:
+      # Releases come from main, so every ext-v<version> tag is on main. (A job
+      # "if" would only mark the run skipped, with no reason given.)
+      - name: Check the branch
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run it from main (Run workflow → Use workflow from → main), not ${GITHUB_REF_NAME}."
+          exit 1
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Check settings
+        run: |
+          if [ -z "$VITE_GOOGLE_OAUTH_CLIENT_ID" ]; then
+            echo "::error::Missing repository variable GOOGLE_OAUTH_CLIENT_ID"
+            exit 1
+          fi
+
+      - name: Read the version
+        id: version
+        run: |
+          version="$(jq -r .version "$EXT_DIR/public/manifest.json")"
+          tag="ext-v$version"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
+            echo "::error::$version was already built ($tag). Raise \"version\" in $EXT_DIR/public/manifest.json."
+            exit 1
+          fi
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/setup-pnpm-node
+
+      - name: Build for the stores
+        run: |
+          pnpm install --frozen-lockfile --filter apply-radar-extension...
+          pnpm --filter apply-radar-extension build:store
+
+      - name: Check permissions
+        run: |
+          hosts="$(jq -c .host_permissions "$EXT_DIR/dist/manifest.json")"
+          expected='["https://blipfer.web.app/*"]'
+          if [ "$hosts" != "$expected" ]; then
+            echo "::error::host_permissions is $hosts, expected $expected"
+            exit 1
+          fi
+
+      # The folder's contents become the artifact's zip (hidden files left out),
+      # so the download is the package the stores take.
+      - name: Save the package
+        uses: actions/upload-artifact@v4
+        with:
+          name: blipfer-extension-${{ steps.version.outputs.version }}
+          path: ${{ env.EXT_DIR }}/dist
+          if-no-files-found: error
+
+      - name: Tag the commit
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git tag "$TAG"
+          git push origin "$TAG"
+          echo "Built ${TAG#ext-v}: download blipfer-extension-${TAG#ext-v} under Artifacts and upload it in the store dashboards." >> "$GITHUB_STEP_SUMMARY"

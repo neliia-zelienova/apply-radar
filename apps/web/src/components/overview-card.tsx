@@ -269,9 +269,10 @@ export const OverviewCard = ({
 };
 
 /**
- * The overview folded up (while the list is scrolled, or by hand): a small
- * radar picture, the numbers and the upcoming interviews on one strip, fixed
- * under the greeting. Only its button reacts to clicks.
+ * The overview folded up (once the card has scrolled away): a small radar
+ * picture, the numbers and the upcoming interviews on one strip, fixed under
+ * the greeting. A click anywhere on it opens the full card again (its button
+ * is the keyboard way).
  */
 export const OverviewMini = ({
   applications,
@@ -295,7 +296,9 @@ export const OverviewMini = ({
   return (
     <section
       aria-label={onExpand ? "Overview (folded)" : "Overview"}
-      className="flex items-center gap-3 rounded-[14px] p-2.5 sm:gap-4 sm:p-3"
+      onClick={onExpand}
+      title={onExpand ? "Open the full overview" : undefined}
+      className={`flex items-center gap-3 rounded-[14px] p-2.5 sm:gap-4 sm:p-3 ${onExpand ? "cursor-pointer" : ""}`}
       style={{
         background: "var(--surface-card)",
         border: "1px solid var(--border-subtle)",
@@ -337,7 +340,8 @@ export const OverviewMini = ({
           )}
         </div>
       </div>
-      {onExpand && <FoldButton action="expand" onClick={onExpand} />}
+      {/* The strip's own click handles it. */}
+      {onExpand && <FoldButton action="expand" onClick={() => {}} />}
     </section>
   );
 };

@@ -92,6 +92,7 @@ jobs:
       - uses: dorny/paths-filter@v4
         id: filter
         with:
+          base: ${{ github.ref }}
           filters: |
             api:
               - 'apps/api/**'

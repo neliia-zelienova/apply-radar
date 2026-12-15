@@ -45,8 +45,47 @@ const webAppMarkerManifest = (webAppUrl: string, apiUrl?: string): Plugin => {
   };
 };
 
+/**
+ * The store build must point at production. Without this check a missing
+ * VITE_WEB_APP_URL silently falls back to localhost: the uploaded extension
+ * would open localhost as the dashboard and ask for a localhost permission.
+ */
+const assertStoreUrls = (urls: Record<string, string | undefined>) => {
+  const problems = Object.entries(urls).flatMap(([name, value]) => {
+    if (!value) return [`${name} is not set`];
+    let url: URL;
+    try {
+      url = new URL(value);
+    } catch {
+      return [`${name} is not a URL: ${value}`];
+    }
+    if (url.protocol !== "https:") return [`${name} must use https: ${value}`];
+    if (["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
+      return [`${name} points to localhost: ${value}`];
+    }
+    return [];
+  });
+  if (problems.length > 0) {
+    throw new Error(
+      [
+        "Store build stopped, the extension would not work for users:",
+        ...problems.map((p) => `  - ${p}`),
+        "Set both in apps/apply-radar-extension/.env.store (check the spelling, and that the",
+        "file has no invisible character at the start), or pass them on the command line, e.g.",
+        "  VITE_API_URL=https://<site>.web.app/api VITE_WEB_APP_URL=https://<site>.web.app pnpm --filter apply-radar-extension build:store",
+      ].join("\n"),
+    );
+  }
+};
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd());
+  if (mode === "store") {
+    assertStoreUrls({
+      VITE_API_URL: env.VITE_API_URL?.trim(),
+      VITE_WEB_APP_URL: env.VITE_WEB_APP_URL?.trim(),
+    });
+  }
   const webAppUrl = env.VITE_WEB_APP_URL?.trim() || "http://localhost:5173";
   const apiUrl = env.VITE_API_URL?.trim();
   return {
