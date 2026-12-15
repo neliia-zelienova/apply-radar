@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect } from "react";
-import { BrowserRouter, Outlet, Route, Routes, useLocation } from "react-router";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 import { RadarBackground, RadarEffectsContext, ThemeContext } from "@apply-radar/ui";
 import { ConfigError } from "./components/config-error";
 import { SiteFooter } from "./components/site-footer";
@@ -10,7 +10,7 @@ import { useSession } from "./hooks/use-session";
 import { useTheme } from "./hooks/use-theme";
 import { HomePage } from "./pages/home/home-page";
 import { NotFoundPage } from "./pages/not-found-page";
-import { SessionContext } from "./session-context";
+import { SessionContext, useSessionContext, type SessionState } from "./session-context";
 
 // Loaded on demand: visitors of the home page don't download the dashboard
 // (or the Markdown renderer).
@@ -20,6 +20,47 @@ const DashboardPage = lazy(() =>
 const ContentPage = lazy(() =>
   import("./pages/content-page").then((m) => ({ default: m.ContentPage })),
 );
+
+// This browser was signed in last time: lets "/" go to the dashboard before the
+// session check answers, instead of flashing the home page first.
+const SIGNED_IN_KEY = "apply-radar-signed-in";
+
+const wasSignedIn = () => {
+  try {
+    return localStorage.getItem(SIGNED_IN_KEY) === "1";
+  } catch {
+    return false; // storage blocked (private mode etc.)
+  }
+};
+
+const rememberSignedIn = (status: SessionState["session"]["status"]) => {
+  if (status === "loading") return;
+  try {
+    if (status === "signed-in") localStorage.setItem(SIGNED_IN_KEY, "1");
+    else localStorage.removeItem(SIGNED_IN_KEY);
+  } catch {
+    // storage blocked: "/" just waits for the session check
+  }
+};
+
+/**
+ * "/": signed-in users who open the site here (address bar, bookmark, a link
+ * from elsewhere) land on the dashboard. The Home link and the logo inside the
+ * app still show the home page, and so does reloading it (only a page opened
+ * fresh has the key "default"). Decided once, so signing in elsewhere (the
+ * extension) doesn't pull a reader away.
+ */
+const HomeRoute = () => {
+  const { session } = useSessionContext();
+  const opened = useLocation().key === "default";
+  const [toDashboard, setToDashboard] = useState<boolean | null>(() =>
+    !opened ? false : wasSignedIn() ? true : null,
+  );
+  if (toDashboard === null && session.status !== "loading") {
+    setToDashboard(session.status === "signed-in");
+  }
+  return toDashboard ? <Navigate to="/dashboard" replace /> : <HomePage />;
+};
 
 /** Public pages: header with page links, the page, footer. */
 const SiteLayout = () => (
@@ -45,6 +86,9 @@ const Shell = ({ radarEffects }: { radarEffects: boolean }) => {
     window.scrollTo(0, 0);
   }, [pathname]);
 
+  const { status } = sessionState.session;
+  useEffect(() => rememberSignedIn(status), [status]);
+
   return (
     <SessionContext.Provider value={sessionState}>
       {/* Net + sweep everywhere; the "detections" easter egg only on the dashboard. */}
@@ -60,7 +104,7 @@ const Shell = ({ radarEffects }: { radarEffects: boolean }) => {
             }
           />
           <Route element={<SiteLayout />}>
-            <Route index element={<HomePage />} />
+            <Route index element={<HomeRoute />} />
             <Route
               path="about"
               element={<ContentPage key="about" slug="about" fallbackTitle="About" />}
