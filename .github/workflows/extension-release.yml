@@ -20,8 +20,6 @@ concurrency: { group: extension-release, cancel-in-progress: false }
 
 jobs:
   build:
-    # Releases come from main, so every ext-v<version> tag is on main.
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -34,6 +32,14 @@ jobs:
       VITE_GOOGLE_OAUTH_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_CLIENT_ID }}
 
     steps:
+      # Releases come from main, so every ext-v<version> tag is on main. (A job
+      # "if" would only mark the run skipped, with no reason given.)
+      - name: Check the branch
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run it from main (Run workflow → Use workflow from → main), not ${GITHUB_REF_NAME}."
+          exit 1
+
       - name: Checkout repository
         uses: actions/checkout@v7
 
