@@ -194,30 +194,22 @@ jq .host_permissions apps/apply-radar-extension/dist/manifest.json   # ["https:/
 - `build:store` writes to the same `dist` folder. Run `build` (or `local`) before loading `dist` unpacked
   again, or the unpacked extension keeps calling production.
 
-### Extension: release with CI
+### Extension: build the store package with CI
 
-`.github/workflows/extension-release.yml` builds the store package and submits it for review in the
-Chrome Web Store and/or Edge Add-ons. Run it by hand: **Actions → Extension release → Run workflow**,
-branch `main` (only `main` can sign in to Google).
+`.github/workflows/extension-release.yml` builds the store package from `main`; uploading it to the
+stores stays manual. Run it by hand: **Actions → Extension release → Run workflow**, branch `main`.
 
 1. Raise `version` in `public/manifest.json` and merge it to `main`.
-2. Run the workflow and pick the stores, and whether Chrome publishes right after approval or waits
-   for you to publish it in the dashboard.
-3. It checks the settings and the version, builds with the production URLs, checks that
-   `host_permissions` is only the production host, keeps the zip as a run artifact, uploads, submits
-   for review and tags the commit `ext-v<version>`. A version that already has its tag is refused.
-   If one store fails, fix it and run again for that store only.
+2. Run the workflow. It checks the version, builds with the production URLs, checks that
+   `host_permissions` is only the production host, saves the package as an artifact on the run page
+   and tags the commit `ext-v<version>`. A version that already has its tag is refused.
+3. Download `blipfer-extension-<version>` under **Artifacts** (it's the store zip, `manifest.json` at
+   the top) and upload it in the Chrome Web Store / Edge Add-ons dashboards.
 
-The store listing (texts, screenshots) can't be changed through the APIs, only in the dashboards.
-
-One-time setup:
-
-- Chrome: the Chrome Web Store API is enabled in the Google Cloud project (Terraform), and the
-  `github-actions` service account is added in the Chrome Web Store dashboard under **Account**.
-  Repository variables `CWS_PUBLISHER_ID` (dashboard → Publisher → Settings) and `CWS_EXTENSION_ID`.
-- Edge: in Partner Center → Publish API, create API credentials. Repository variables
-  `EDGE_PRODUCT_ID` and `EDGE_CLIENT_ID`, secret `EDGE_API_KEY` (it expires: note the date).
-- Versions uploaded by hand have no tag: add it once (e.g. `git tag ext-v1.1.0 <commit> && git push origin ext-v1.1.0`).
+- Artifacts are kept for 90 days; the tag lets you rebuild any version from its commit.
+- To build the same version again (e.g. before it was uploaded), delete its tag first.
+- Versions uploaded by hand before this workflow have no tag: add it once (e.g.
+  `git tag ext-v1.1.0 <commit> && git push origin ext-v1.1.0`).
 
 ### Filtering (run a single package)
 

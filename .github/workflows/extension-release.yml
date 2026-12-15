@@ -1,55 +1,33 @@
-# Builds the extension for the stores and submits it for review.
+# Builds the extension package for the stores. Uploading it is done by hand.
 #
 # Run it by hand: Actions → Extension release → Run workflow, branch main.
-# Only main can sign in to Google (Workload Identity allows refs/heads/main).
 #
 # Before a run, raise "version" in apps/apply-radar-extension/public/manifest.json
-# and merge it to main. A run that succeeds in every chosen store pushes the tag
-# ext-v<version>, and a version that already has its tag is refused. If one store
-# fails, fix it and run again for that store only.
+# and merge it to main. The run builds with the production URLs, saves the
+# package as an artifact on the run page and tags the commit ext-v<version>.
+# A version that already has its tag is refused.
 #
-# Store listing (texts, screenshots) can't be changed through the APIs: edit it in
-# the dashboards.
+# Then download the artifact (it's the store zip: manifest.json at the top) and
+# upload it in the Chrome Web Store / Edge Add-ons dashboards.
 #
-# Settings (Settings → Secrets and variables → Actions):
-#   variables  GCP_PROJECT_ID, GCP_PROJECT_NUMBER, GOOGLE_OAUTH_CLIENT_ID (already used by CI)
-#              CWS_PUBLISHER_ID   Chrome Web Store dashboard → Publisher → Settings
-#              CWS_EXTENSION_ID   the item's 32-letter ID
-#              EDGE_PRODUCT_ID, EDGE_CLIENT_ID   Partner Center → Publish API (Edge only)
-#   secret     EDGE_API_KEY       Partner Center → Publish API (Edge only; it expires)
-# The github-actions service account must be added in the Chrome Web Store
-# dashboard (Account → service account).
+# Settings: variable GOOGLE_OAUTH_CLIENT_ID (already used by CI).
 
 name: Extension release
 
-on:
-  workflow_dispatch:
-    inputs:
-      stores:
-        description: Stores to submit to
-        type: choice
-        options: [chrome, edge, both]
-        default: chrome
-      go_live:
-        description: After Chrome approves it
-        type: choice
-        options: [publish automatically, wait for me to publish]
-        default: publish automatically
+on: workflow_dispatch
 
 concurrency: { group: extension-release, cancel-in-progress: false }
 
 jobs:
-  release:
+  build:
+    # Releases come from main, so every ext-v<version> tag is on main.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     permissions:
       contents: write # push the ext-v<version> tag
-      id-token: write # Workload Identity (Chrome Web Store token)
     env:
       EXT_DIR: apps/apply-radar-extension
-      CHROME: ${{ inputs.stores != 'edge' }}
-      EDGE: ${{ inputs.stores != 'chrome' }}
       # The production addresses. The store build refuses missing or localhost ones.
       VITE_API_URL: https://blipfer.web.app/api
       VITE_WEB_APP_URL: https://blipfer.web.app
@@ -60,26 +38,9 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Check settings
-        env:
-          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
-          CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID }}
-          EDGE_PRODUCT_ID: ${{ vars.EDGE_PRODUCT_ID }}
-          EDGE_CLIENT_ID: ${{ vars.EDGE_CLIENT_ID }}
-          HAS_EDGE_API_KEY: ${{ secrets.EDGE_API_KEY != '' }}
         run: |
-          missing=()
-          [ -n "$VITE_GOOGLE_OAUTH_CLIENT_ID" ] || missing+=("variable GOOGLE_OAUTH_CLIENT_ID")
-          if [ "$CHROME" = true ]; then
-            [ -n "$CWS_PUBLISHER_ID" ] || missing+=("variable CWS_PUBLISHER_ID")
-            [ -n "$CWS_EXTENSION_ID" ] || missing+=("variable CWS_EXTENSION_ID")
-          fi
-          if [ "$EDGE" = true ]; then
-            [ -n "$EDGE_PRODUCT_ID" ] || missing+=("variable EDGE_PRODUCT_ID")
-            [ -n "$EDGE_CLIENT_ID" ] || missing+=("variable EDGE_CLIENT_ID")
-            [ "$HAS_EDGE_API_KEY" = true ] || missing+=("secret EDGE_API_KEY")
-          fi
-          if [ ${#missing[@]} -gt 0 ]; then
-            printf '::error::Missing repository setting: %s\n' "${missing[@]}"
+          if [ -z "$VITE_GOOGLE_OAUTH_CLIENT_ID" ]; then
+            echo "::error::Missing repository variable GOOGLE_OAUTH_CLIENT_ID"
             exit 1
           fi
 
@@ -89,13 +50,12 @@ jobs:
           version="$(jq -r .version "$EXT_DIR/public/manifest.json")"
           tag="ext-v$version"
           if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
-            echo "::error::$version was already released ($tag). Raise \"version\" in $EXT_DIR/public/manifest.json."
+            echo "::error::$version was already built ($tag). Raise \"version\" in $EXT_DIR/public/manifest.json."
             exit 1
           fi
           {
             echo "version=$version"
             echo "tag=$tag"
-            echo "zip=$RUNNER_TEMP/blipfer-extension-$version.zip"
           } >> "$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/setup-pnpm-node
@@ -114,131 +74,19 @@ jobs:
             exit 1
           fi
 
-      - name: Zip
-        env:
-          ZIP: ${{ steps.version.outputs.zip }}
-        run: cd "$EXT_DIR/dist" && zip -q -r -X "$ZIP" . -x '.*'
-
-      - name: Keep the zip
+      # The folder's contents become the artifact's zip (hidden files left out),
+      # so the download is the package the stores take.
+      - name: Save the package
         uses: actions/upload-artifact@v4
         with:
           name: blipfer-extension-${{ steps.version.outputs.version }}
-          path: ${{ steps.version.outputs.zip }}
+          path: ${{ env.EXT_DIR }}/dist
           if-no-files-found: error
 
-      # ------------------------------------------------------------ Chrome Web Store
-      - name: Chrome Web Store token
-        id: cws-auth
-        if: env.CHROME == 'true'
-        uses: google-github-actions/auth@v3.0.0
-        with:
-          workload_identity_provider: projects/${{ vars.GCP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github/providers/github
-          service_account: github-actions@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
-          token_format: access_token
-          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
-
-      - name: Upload to the Chrome Web Store and submit for review
-        if: env.CHROME == 'true'
-        env:
-          TOKEN: ${{ steps.cws-auth.outputs.access_token }}
-          ITEM: publishers/${{ vars.CWS_PUBLISHER_ID }}/items/${{ vars.CWS_EXTENSION_ID }}
-          ZIP: ${{ steps.version.outputs.zip }}
-          PUBLISH_TYPE: ${{ inputs.go_live == 'wait for me to publish' && 'STAGED_PUBLISH' || 'DEFAULT_PUBLISH' }}
-        run: |
-          api=https://chromewebstore.googleapis.com
-          auth=(-H "Authorization: Bearer $TOKEN")
-          # curl that prints the store's answer when the request fails.
-          call() {
-            local out
-            if ! out="$(curl -sS --fail-with-body "${auth[@]}" "$@")"; then
-              echo "::error::Chrome Web Store request failed: $out" >&2
-              return 1
-            fi
-            echo "$out"
-          }
-
-          echo "Uploading…"
-          response="$(call -X POST -H "Content-Type: application/zip" --data-binary "@$ZIP" \
-            "$api/upload/v2/$ITEM:upload")"
-          echo "$response"
-          state="$(jq -r '.uploadState // empty' <<< "$response")"
-          # Large packages are processed in the background.
-          for _ in $(seq 1 30); do
-            [ "$state" = IN_PROGRESS ] || break
-            sleep 10
-            response="$(call "$api/v2/$ITEM:fetchStatus")"
-            state="$(jq -r '.lastAsyncUploadState // empty' <<< "$response")"
-            echo "Upload: $state"
-          done
-          if [ "$state" != SUCCEEDED ]; then
-            echo "::error::Chrome Web Store upload ended as '$state'"
-            echo "$response"
-            exit 1
-          fi
-
-          echo "Submitting for review ($PUBLISH_TYPE)…"
-          response="$(call -X POST -H "Content-Type: application/json" \
-            -d "$(jq -n --arg type "$PUBLISH_TYPE" '{publishType: $type}')" \
-            "$api/v2/$ITEM:publish")"
-          echo "$response"
-          jq -r '.warningInfo.warnings[]? | "::warning::Chrome Web Store: \(.reason): \(.description)"' <<< "$response"
-          echo "Chrome Web Store: $(jq -r '.state' <<< "$response")"
-
-      # ------------------------------------------------------------ Edge Add-ons
-      - name: Upload to Edge Add-ons and submit for review
-        if: env.EDGE == 'true'
-        env:
-          API_KEY: ${{ secrets.EDGE_API_KEY }}
-          CLIENT_ID: ${{ vars.EDGE_CLIENT_ID }}
-          PRODUCT: ${{ vars.EDGE_PRODUCT_ID }}
-          ZIP: ${{ steps.version.outputs.zip }}
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          api="https://api.addons.microsoftedge.microsoft.com/v1/products/$PRODUCT/submissions"
-          auth=(-H "Authorization: ApiKey $API_KEY" -H "X-ClientID: $CLIENT_ID")
-
-          # Starts an operation; prints its ID (the Location header, an ID or a URL ending in it).
-          start() {
-            local body headers location
-            body="$(mktemp)"
-            if ! headers="$(curl -sS --fail-with-body -o "$body" -D - -X POST "${auth[@]}" "$@")"; then
-              echo "::error::Edge Add-ons request failed: $(cat "$body")" >&2
-              return 1
-            fi
-            location="$(grep -i '^location:' <<< "$headers" | tr -d '\r' | awk '{print $2}')"
-            [ -n "$location" ] || { echo "::error::Edge Add-ons returned no operation ID" >&2; return 1; }
-            echo "${location##*/}"
-          }
-          # Waits for an operation to succeed.
-          wait_for() {
-            local url="$1" response status
-            for _ in $(seq 1 60); do
-              if ! response="$(curl -sS --fail-with-body "${auth[@]}" "$url")"; then
-                echo "::error::Edge Add-ons request failed: $response"
-                return 1
-              fi
-              status="$(jq -r '.status' <<< "$response")"
-              [ "$status" = InProgress ] || break
-              sleep 10
-            done
-            echo "$response"
-            [ "$status" = Succeeded ] || { echo "::error::Edge Add-ons: '$status'"; return 1; }
-          }
-
-          echo "Uploading…"
-          op="$(start -H "Content-Type: application/zip" --data-binary "@$ZIP" "$api/draft/package")"
-          wait_for "$api/draft/package/operations/$op"
-
-          echo "Submitting for review…"
-          op="$(start -H "Content-Type: application/json" \
-            -d "$(jq -n --arg notes "Version $VERSION" '{notes: $notes}')" "$api")"
-          wait_for "$api/operations/$op"
-
-      - name: Tag the release
+      - name: Tag the commit
         env:
           TAG: ${{ steps.version.outputs.tag }}
-          STORES: ${{ inputs.stores }}
         run: |
           git tag "$TAG"
           git push origin "$TAG"
-          echo "Submitted ${TAG#ext-v} for review ($STORES)." >> "$GITHUB_STEP_SUMMARY"
+          echo "Built ${TAG#ext-v}: download blipfer-extension-${TAG#ext-v} under Artifacts and upload it in the store dashboards." >> "$GITHUB_STEP_SUMMARY"
