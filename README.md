@@ -187,11 +187,29 @@ jq .host_permissions apps/apply-radar-extension/dist/manifest.json   # ["https:/
 - Raise `version` in `public/manifest.json` for every upload; the store rejects a version it has seen.
 - The store build stops with an error if `VITE_API_URL` or `VITE_WEB_APP_URL` is missing, isn't https
   or points to localhost, so a package that would send users to localhost can't be built.
+
 - The store assigns the extension ID on the first upload. Add `https://<id>.chromiumapp.org/oauth2` to the
   OAuth client's redirect URIs and `chrome-extension://<id>` to `cors_origins` (Terraform). The build
   doesn't contain the ID, so no rebuild is needed.
 - `build:store` writes to the same `dist` folder. Run `build` (or `local`) before loading `dist` unpacked
   again, or the unpacked extension keeps calling production.
+
+### Extension: build the store package with CI
+
+`.github/workflows/extension-release.yml` builds the store package from `main`; uploading it to the
+stores stays manual. Run it by hand: **Actions → Extension release → Run workflow**, branch `main`.
+
+1. Raise `version` in `public/manifest.json` and merge it to `main`.
+2. Run the workflow. It checks the version, builds with the production URLs, checks that
+   `host_permissions` is only the production host, saves the package as an artifact on the run page
+   and tags the commit `ext-v<version>`. A version that already has its tag is refused.
+3. Download `blipfer-extension-<version>` under **Artifacts** (it's the store zip, `manifest.json` at
+   the top) and upload it in the Chrome Web Store / Edge Add-ons dashboards.
+
+- Artifacts are kept for 90 days; the tag lets you rebuild any version from its commit.
+- To build the same version again (e.g. before it was uploaded), delete its tag first.
+- Versions uploaded by hand before this workflow have no tag: add it once (e.g.
+  `git tag ext-v1.1.0 <commit> && git push origin ext-v1.1.0`).
 
 ### Filtering (run a single package)
 
