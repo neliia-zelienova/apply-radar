@@ -43,18 +43,20 @@ const rememberSignedIn = (status: SessionState["session"]["status"]) => {
   }
 };
 
+// Only a visit that starts at "/" (address bar, bookmark, a link from elsewhere,
+// a reload) can go on to the dashboard. Cleared once the visitor is on another
+// page, so the Home link, the logo and Back (e.g. after signing in) show the
+// home page.
+let visitStartedAtHome = window.location.pathname === "/";
+
 /**
- * "/": signed-in users who open the site here (address bar, bookmark, a link
- * from elsewhere) land on the dashboard. The Home link and the logo inside the
- * app still show the home page, and so does reloading it (only a page opened
- * fresh has the key "default"). Decided once, so signing in elsewhere (the
- * extension) doesn't pull a reader away.
+ * "/": signed-in users who open the site here land on the dashboard. Decided
+ * once, so signing in elsewhere (the extension) doesn't pull a reader away.
  */
 const HomeRoute = () => {
   const { session } = useSessionContext();
-  const opened = useLocation().key === "default";
   const [toDashboard, setToDashboard] = useState<boolean | null>(() =>
-    !opened ? false : wasSignedIn() ? true : null,
+    !visitStartedAtHome ? false : wasSignedIn() ? true : null,
   );
   if (toDashboard === null && session.status !== "loading") {
     setToDashboard(session.status === "signed-in");
@@ -84,6 +86,7 @@ const Shell = ({ radarEffects }: { radarEffects: boolean }) => {
 
   useEffect(() => {
     window.scrollTo(0, 0);
+    if (pathname !== "/") visitStartedAtHome = false;
   }, [pathname]);
 
   const { status } = sessionState.session;
