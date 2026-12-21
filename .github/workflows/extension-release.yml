@@ -83,7 +83,7 @@ jobs:
       # The folder's contents become the artifact's zip (hidden files left out),
       # so the download is the package the stores take.
       - name: Save the package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: blipfer-extension-${{ steps.version.outputs.version }}
           path: ${{ env.EXT_DIR }}/dist
