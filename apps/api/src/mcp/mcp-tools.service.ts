@@ -333,7 +333,9 @@ export class McpToolsService {
           );
         }
         this.countLinkImport(userId);
-        const snapshot = await fetchPageSnapshot(url);
+        // Shorter than the app's 15 s: page read and AI run in this one request,
+        // and Firebase Hosting ends requests after 60 s.
+        const snapshot = await fetchPageSnapshot(url, { timeoutMs: 10_000 });
         const text =
           snapshot.text || snapshot.meta.description || snapshot.title;
         const fields = text
