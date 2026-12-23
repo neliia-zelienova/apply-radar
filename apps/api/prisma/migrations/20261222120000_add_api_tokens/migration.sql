@@ -1,5 +1,6 @@
 -- Personal access tokens for AI agents (MCP). Only a SHA-256 hash of each
 -- token is stored. Rows are deleted to revoke a token, and with their user.
+-- A token stops working after expires_at (null: it never expires).
 -- CreateEnum
 CREATE TYPE "ApiTokenScope" AS ENUM ('READ', 'WRITE');
 
@@ -13,6 +14,7 @@ CREATE TABLE "api_tokens" (
     "prefix" TEXT NOT NULL,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "last_used_at" TIMESTAMP(3),
+    "expires_at" TIMESTAMP(3),
 
     CONSTRAINT "api_tokens_pkey" PRIMARY KEY ("id")
 );

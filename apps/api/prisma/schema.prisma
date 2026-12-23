@@ -195,6 +195,8 @@ model ApiTokens {
   createdAt  DateTime      @default(now()) @map("created_at")
   /// Updated at most every few minutes, not on every request.
   lastUsedAt DateTime?     @map("last_used_at")
+  /// The token stops working after this; null means it never expires.
+  expiresAt  DateTime?     @map("expires_at")
 
   user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
 

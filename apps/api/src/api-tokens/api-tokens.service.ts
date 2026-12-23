@@ -27,6 +27,13 @@ export interface TokenOwner {
   scope: ApiTokenScope;
 }
 
+/** A token's owner, or why it isn't accepted. */
+export type TokenCheck =
+  | { owner: TokenOwner }
+  | { problem: 'invalid' | 'expired' };
+
+const DAY_MS = 24 * 60 * 60_000;
+
 const listed = {
   id: true,
   name: true,
@@ -34,6 +41,7 @@ const listed = {
   prefix: true,
   createdAt: true,
   lastUsedAt: true,
+  expiresAt: true,
 } as const;
 
 /**
@@ -55,8 +63,11 @@ export class ApiTokensService {
 
   async create(
     userId: string,
-    { name, scope }: CreateApiTokenDto,
+    { name, scope, expiresInDays }: CreateApiTokenDto,
   ): Promise<CreatedApiToken> {
+    const expiresAt = expiresInDays
+      ? new Date(Date.now() + expiresInDays * DAY_MS)
+      : null;
     const token = TOKEN_PREFIX + randomBytes(32).toString('base64url');
     const row = await this.prisma.$transaction(async (tx) => {
       // FOR UPDATE on the user's row makes concurrent creates for the same
@@ -76,6 +87,7 @@ export class ApiTokensService {
           scope,
           tokenHash: hashToken(token),
           prefix: token.slice(0, SHOWN_CHARS),
+          expiresAt,
         },
         select: listed,
       });
@@ -92,15 +104,28 @@ export class ApiTokensService {
     return { id };
   }
 
-  /** The owner of a token, or null when it's unknown or revoked. */
+  /** The owner of a token, or null when it's unknown, revoked or expired. */
   async authenticate(token: string): Promise<TokenOwner | null> {
-    if (!token.startsWith(TOKEN_PREFIX)) return null;
+    const result = await this.check(token);
+    return 'owner' in result ? result.owner : null;
+  }
+
+  /** Like authenticate, but says whether a known token has expired. */
+  async check(token: string): Promise<TokenCheck> {
+    if (!token.startsWith(TOKEN_PREFIX)) return { problem: 'invalid' };
     const row = await this.prisma.apiTokens.findUnique({
       where: { tokenHash: hashToken(token) },
-      select: { id: true, userId: true, scope: true, lastUsedAt: true },
+      select: {
+        id: true,
+        userId: true,
+        scope: true,
+        lastUsedAt: true,
+        expiresAt: true,
+      },
     });
-    if (!row) return null;
+    if (!row) return { problem: 'invalid' };
     const now = new Date();
+    if (row.expiresAt && row.expiresAt <= now) return { problem: 'expired' };
     if (
       !row.lastUsedAt ||
       now.getTime() - row.lastUsedAt.getTime() > LAST_USED_EVERY_MS
@@ -110,6 +135,6 @@ export class ApiTokensService {
         .updateMany({ where: { id: row.id }, data: { lastUsedAt: now } })
         .catch(() => undefined);
     }
-    return { userId: row.userId, scope: row.scope };
+    return { owner: { userId: row.userId, scope: row.scope } };
   }
 }
