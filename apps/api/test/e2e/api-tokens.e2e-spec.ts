@@ -16,6 +16,7 @@ type Token = {
   prefix: string;
   createdAt: string;
   lastUsedAt: string | null;
+  expiresAt: string | null;
   token?: string;
 };
 
@@ -71,6 +72,39 @@ describe('API tokens (e2e)', () => {
     expect(rows[0]).not.toHaveProperty('tokenHash');
     expect(rows[0].id).toBe(created.id);
     expect(await list(bob)).toEqual([]);
+  });
+
+  it('expires a token after the chosen number of days', async () => {
+    const forever = await create(ann, { name: 'forever', scope: 'READ' });
+    expect(forever.expiresAt).toBeNull();
+    const month = await create(ann, {
+      name: 'month',
+      scope: 'READ',
+      expiresInDays: 30,
+    });
+    const days =
+      (new Date(month.expiresAt!).getTime() - Date.now()) / (24 * 60 * 60_000);
+    expect(days).toBeGreaterThan(29.9);
+    expect(days).toBeLessThanOrEqual(30);
+    expect((await list(ann)).map((t) => t.expiresAt)).toEqual([
+      month.expiresAt,
+      null,
+    ]);
+
+    const tokens = e2e.app.get(ApiTokensService);
+    await expect(tokens.authenticate(month.token!)).resolves.not.toBeNull();
+    await e2e.prisma.apiTokens.update({
+      where: { id: month.id },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    await expect(tokens.check(month.token!)).resolves.toEqual({
+      problem: 'expired',
+    });
+    // Still listed, so it can be seen and revoked.
+    expect(await list(ann)).toHaveLength(2);
+
+    await create(ann, { name: 'x', scope: 'READ', expiresInDays: 45 }, 400);
+    await create(ann, { name: 'x', scope: 'READ', expiresInDays: null });
   });
 
   it('validates the name and scope', async () => {

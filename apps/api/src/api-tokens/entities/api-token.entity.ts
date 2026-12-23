@@ -27,6 +27,13 @@ export class ApiToken {
     type: Date,
   })
   lastUsedAt: Date | null;
+
+  @ApiProperty({
+    description: 'When it stops working; null when it never expires',
+    nullable: true,
+    type: Date,
+  })
+  expiresAt: Date | null;
 }
 
 /** Returned once, when the token is created: the only time the token is shown. */

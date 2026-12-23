@@ -66,8 +66,24 @@ describe('ApiTokensService', () => {
         scope: 'WRITE',
         tokenHash: hashToken(created.token),
         prefix: created.token.slice(0, 8),
+        expiresAt: null,
       });
       expect(JSON.stringify(data)).not.toContain(created.token);
+    });
+
+    it('sets the expiry from expiresInDays (none when left out)', async () => {
+      const before = Date.now();
+      await service.create('user-1', {
+        name: 'x',
+        scope: 'READ',
+        expiresInDays: 30,
+      });
+      const { data } = prisma.apiTokens.create.mock.calls[0][0] as {
+        data: { expiresAt: Date };
+      };
+      const days = (data.expiresAt.getTime() - before) / (24 * 60 * 60_000);
+      expect(days).toBeGreaterThanOrEqual(30);
+      expect(days).toBeLessThan(30.01);
     });
 
     it('makes a different token every time', async () => {
@@ -168,6 +184,35 @@ describe('ApiTokensService', () => {
       });
       await service.authenticate(token);
       expect(prisma.apiTokens.updateMany).toHaveBeenCalledTimes(2);
+    });
+
+    it('refuses an expired token, and says so in check()', async () => {
+      prisma.apiTokens.findUnique.mockResolvedValue({
+        id: 't1',
+        userId: 'u',
+        scope: 'WRITE',
+        lastUsedAt: null,
+        expiresAt: new Date(Date.now() - 1000),
+      });
+      await expect(service.authenticate(token)).resolves.toBeNull();
+      await expect(service.check(token)).resolves.toEqual({
+        problem: 'expired',
+      });
+      expect(prisma.apiTokens.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('accepts a token until it expires', async () => {
+      prisma.apiTokens.updateMany.mockResolvedValue({ count: 1 });
+      prisma.apiTokens.findUnique.mockResolvedValue({
+        id: 't1',
+        userId: 'u',
+        scope: 'READ',
+        lastUsedAt: null,
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+      await expect(service.check(token)).resolves.toEqual({
+        owner: { userId: 'u', scope: 'READ' },
+      });
     });
 
     it('still authenticates when recording use fails', async () => {
