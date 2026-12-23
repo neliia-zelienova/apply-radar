@@ -168,7 +168,8 @@ claude mcp add --transport http --scope user blipfer https://blipfer.web.app/api
 ```
 
 - **Tokens** (`apps/api/src/api-tokens`): `blp_` + 32 random bytes; only a SHA-256 hash is stored. READ or
-  WRITE, up to 10 per user, revoked by deleting the row, deleted with the user. Only a web session can
+  WRITE, up to 10 per user, with an optional expiry (7, 30, 90 or 365 days; 90 by default in the web app),
+  revoked by deleting the row, deleted with the user. Only a web session can
   manage them, and they work only on `/api/mcp`.
 - **Endpoint** (`apps/api/src/mcp`): the official MCP SDK in stateless mode with plain JSON responses (no
   sessions or streams), so it works through Firebase Hosting and on any Cloud Run instance.

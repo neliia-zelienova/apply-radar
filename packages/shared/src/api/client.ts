@@ -6,7 +6,12 @@ import {
 import type { PageSnapshot } from "../job-posting/page-snapshot";
 import type { Application, Interview } from "../types/application";
 import type { AvatarSettings } from "../types/avatar";
-import type { ApiToken, ApiTokenScope, CreatedApiToken } from "../types/api-token";
+import type {
+  ApiToken,
+  ApiTokenLifetimeDays,
+  ApiTokenScope,
+  CreatedApiToken,
+} from "../types/api-token";
 import { JobSearchOutcome, type JobSearch, type JobSearchScope } from "../types/job-search";
 
 /**
@@ -300,10 +305,15 @@ export const createApiClient = (options: ApiClientOptions) => {
         return body.map(toApiToken);
       },
       /** The returned `token` is shown to the user once and can't be read again. */
-      async create(input: { name: string; scope: ApiTokenScope }): Promise<CreatedApiToken> {
+      /** `expiresInDays` null or left out: the token never expires. */
+      async create(input: {
+        name: string;
+        scope: ApiTokenScope;
+        expiresInDays?: ApiTokenLifetimeDays | null;
+      }): Promise<CreatedApiToken> {
         const body = await request<Record<string, unknown>>("/users/me/tokens", {
           method: "POST",
-          body: { name: input.name, scope: input.scope },
+          body: { name: input.name, scope: input.scope, expiresInDays: input.expiresInDays ?? null },
         });
         const token = toApiToken(body);
         if (typeof body.token !== "string") {
@@ -367,6 +377,7 @@ const toApiToken = (raw: unknown): ApiToken => {
     prefix: String(r.prefix ?? ""),
     createdAt: String(r.createdAt ?? ""),
     lastUsedAt: typeof r.lastUsedAt === "string" ? r.lastUsedAt : null,
+    expiresAt: typeof r.expiresAt === "string" ? r.expiresAt : null,
   };
 };
 

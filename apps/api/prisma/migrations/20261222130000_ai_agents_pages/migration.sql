@@ -19,14 +19,14 @@ Connect an AI agent, such as Claude Code, to Blipfer and work with your job sear
 ## Connect Claude Code
 
 1. Sign in to the [dashboard](/dashboard) and open **AI agents** in the account menu (or press **Connect AI agent** in the header).
-2. Create a token. Choose **Read and write** to let the agent add and change applications, or **Read only**.
+2. Create a token. Choose **Read and write** to let the agent add and change applications, or **Read only**, and how long it works (90 days unless you pick another time).
 3. Copy the command shown with your token and run it in a terminal:
 
    `claude mcp add --transport http --scope user blipfer https://blipfer.web.app/api/mcp --header "Authorization: Bearer <your token>"`
 
 4. Start Claude Code and ask about your applications.
 
-The token is shown only once. If you lose it, revoke it and create a new one.
+The token is shown only once. If you lose it, or it expires, create a new one and run the command again.
 
 ## Other MCP clients
 
@@ -43,7 +43,7 @@ Any MCP client that supports HTTP servers with a custom header works:
 
 ## Safety
 
-- Each token sees only your own data. Revoke a token any time under **AI agents**: agents using it stop working immediately.
+- Each token sees only your own data. Revoke a token any time under **AI agents**: agents using it stop working immediately. A token with an expiry stops working on its own then.
 - Treat a token like a password. Don't paste it into shared files or chats.
 - What the agent reads goes to the AI service you use with it, under that service's terms. See the [Privacy Policy](/privacy).
 $md$)
@@ -57,7 +57,7 @@ SET "body" = replace(
 
 - **Your choice:** you can connect your own AI agent (for example Claude Code) to Blipfer under **AI agents** in the web app's account menu. Nothing is shared with an agent unless you create a token.
 - **What it can do:** with your token, the agent can read your applications, interviews and job searches and, if you allow it, add and change them. It can't delete anything, and it can't see other people's data.
-- **Tokens:** Blipfer stores only a fingerprint (hash) of each token, with its name, access level and roughly when it was last used. Revoke a token any time; agents using it stop working immediately.
+- **Tokens:** Blipfer stores only a fingerprint (hash) of each token, with its name, access level, expiry date and roughly when it was last used. Revoke a token any time; agents using it stop working immediately.
 - **Your agent's AI service:** what the agent reads is sent to the AI service you use it with (for example Anthropic, for Claude Code), under that service's terms. Blipfer doesn't control what the agent does with it.
 - **Adding from a link:** when an agent adds a job from a link, the page is read the same way as **Add by link** above.
 
@@ -70,6 +70,6 @@ WHERE "slug" = 'privacy'
 
 -- A changed policy gets a new date (only if the section went in above).
 UPDATE "pages"
-SET "body" = regexp_replace("body", '_Last updated: [^_\n]*_', '_Last updated: 22 December 2026_')
+SET "body" = regexp_replace("body", '_Last updated: [^_\n]*_', '_Last updated: 23 December 2026_')
 WHERE "slug" = 'privacy' AND "body" LIKE '%## AI agents (MCP)%'
-  AND "body" NOT LIKE '%_Last updated: 22 December 2026_%';
+  AND "body" NOT LIKE '%_Last updated: 23 December 2026_%';

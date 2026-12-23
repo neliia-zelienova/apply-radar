@@ -1,11 +1,14 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router";
-import { Bot, Check, Copy, KeyRound, Loader2, Trash2 } from "lucide-react";
+import { Bot, Check, ChevronDown, Copy, KeyRound, Loader2, Trash2 } from "lucide-react";
 import {
   ApiError,
+  API_TOKEN_LIFETIMES_DAYS,
   ApiTokenScope,
   formatDaysAgo,
+  isApiTokenExpired,
   type ApiToken,
+  type ApiTokenLifetimeDays,
   type CreatedApiToken,
 } from "@apply-radar/shared";
 import {
@@ -17,7 +20,12 @@ import {
   DialogHeader,
   DialogTitle,
   Field,
+  fieldClasses,
   Input,
+  SelectContent,
+  SelectItem,
+  SelectRoot,
+  SelectTrigger,
 } from "@apply-radar/ui";
 import { claudeCodeCommand, mcpUrl, type useApiTokens } from "../hooks/use-api-tokens";
 
@@ -94,6 +102,23 @@ const SCOPES: { value: ApiTokenScope; label: string; hint: string }[] = [
 ];
 const scopeLabel = (scope: ApiTokenScope) => SCOPES.find((s) => s.value === scope)?.label ?? scope;
 
+type Lifetime = ApiTokenLifetimeDays | null;
+const lifetimeLabel = (days: Lifetime) =>
+  days === null ? "No expiry" : days === 365 ? "1 year" : `${days} days`;
+const LIFETIMES: Lifetime[] = [...API_TOKEN_LIFETIMES_DAYS, null];
+const DEFAULT_LIFETIME: Lifetime = 90;
+
+const formatDate = (iso: string) =>
+  new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+
+/** "expires 23 Mar 2027", "expired", or "no expiry". */
+const expiry = (token: Pick<ApiToken, "expiresAt">) =>
+  token.expiresAt === null
+    ? "no expiry"
+    : isApiTokenExpired(token)
+      ? "expired"
+      : `expires ${formatDate(token.expiresAt)}`;
+
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className="mt-5">
     <h3 className="mb-2 text-sm font-semibold text-gray-800 dark:text-slate-100">{title}</h3>
@@ -107,6 +132,11 @@ const NewToken = ({ created, onDone }: { created: CreatedApiToken; onDone: () =>
     <p className="flex items-center gap-2 text-sm font-semibold text-teal-800 dark:text-teal-200">
       <KeyRound className="h-4 w-4" />
       Copy it now: you won't see this token again.
+    </p>
+    <p className="mt-1 text-xs text-gray-600 dark:text-slate-400">
+      {created.expiresAt
+        ? `It stops working on ${formatDate(created.expiresAt)}. Create a new one then.`
+        : "It doesn't expire. Revoke it when you no longer use it."}
     </p>
     <p className="mt-3 text-sm text-gray-700 dark:text-slate-300">
       <span className="font-medium">Claude Code:</span> run this in a terminal.
@@ -136,10 +166,15 @@ const NewToken = ({ created, onDone }: { created: CreatedApiToken; onDone: () =>
 const CreateToken = ({
   onCreate,
 }: {
-  onCreate: (input: { name: string; scope: ApiTokenScope }) => Promise<unknown>;
+  onCreate: (input: {
+    name: string;
+    scope: ApiTokenScope;
+    expiresInDays: Lifetime;
+  }) => Promise<unknown>;
 }) => {
   const [name, setName] = useState("Claude Code");
   const [scope, setScope] = useState<ApiTokenScope>(ApiTokenScope.WRITE);
+  const [lifetime, setLifetime] = useState<Lifetime>(DEFAULT_LIFETIME);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -152,7 +187,7 @@ const CreateToken = ({
     setBusy(true);
     setError(null);
     try {
-      await onCreate({ name: name.trim(), scope });
+      await onCreate({ name: name.trim(), scope, expiresInDays: lifetime });
     } catch (e) {
       setError(
         e instanceof ApiError && e.status === 400
@@ -166,16 +201,43 @@ const CreateToken = ({
 
   return (
     <form onSubmit={(event) => void submit(event)} noValidate>
-      <Field label="Name">
-        <Input
-          aria-label="Token name"
-          placeholder="e.g. Claude Code on my laptop"
-          maxLength={60}
-          value={name}
-          disabled={busy}
-          onChange={(event) => setName(event.target.value)}
-        />
-      </Field>
+      <div className="grid gap-3 sm:grid-cols-[1fr_9.5rem]">
+        <Field label="Name">
+          <Input
+            aria-label="Token name"
+            placeholder="e.g. Claude Code on my laptop"
+            maxLength={60}
+            value={name}
+            disabled={busy}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </Field>
+        <Field label="Expires after">
+          <SelectRoot
+            value={String(lifetime ?? "never")}
+            disabled={busy}
+            onValueChange={(value) =>
+              setLifetime(value === "never" ? null : (Number(value) as ApiTokenLifetimeDays))
+            }
+          >
+            {/* Same look and height as the input next to it. */}
+            <SelectTrigger
+              aria-label="Expires after"
+              className={`h-10 w-full cursor-pointer px-3.5 text-left ${fieldClasses()}`}
+            >
+              <span className="w-full truncate">{lifetimeLabel(lifetime)}</span>
+              <ChevronDown aria-hidden className="h-4 w-4 shrink-0 opacity-60" />
+            </SelectTrigger>
+            <SelectContent>
+              {LIFETIMES.map((days) => (
+                <SelectItem key={String(days)} value={String(days ?? "never")}>
+                  {lifetimeLabel(days)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </SelectRoot>
+        </Field>
+      </div>
       <fieldset className="mt-3">
         <legend className="mb-1.5 text-sm font-medium text-gray-700 dark:text-slate-300">Access</legend>
         <div className="grid gap-2 sm:grid-cols-2">
@@ -223,6 +285,7 @@ const lastUsed = (token: ApiToken) =>
   token.lastUsedAt ? `last used ${formatDaysAgo(token.lastUsedAt).toLowerCase()}` : "never used";
 
 const TokenRow = ({ token, onRevoke }: { token: ApiToken; onRevoke: Tokens["revoke"] }) => {
+  const expired = isApiTokenExpired(token);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -244,13 +307,20 @@ const TokenRow = ({ token, onRevoke }: { token: ApiToken; onRevoke: Tokens["revo
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-2">
             <span className="truncate text-sm font-medium text-gray-900 dark:text-slate-100">{token.name}</span>
-            <span className="rounded-full bg-teal-500/10 px-2 py-0.5 text-xs text-teal-800 dark:text-teal-200">
-              {scopeLabel(token.scope)}
-            </span>
+            {expired ? (
+              <span className="rounded-full bg-red-500/10 px-2 py-0.5 text-xs text-red-700 dark:text-red-300">
+                Expired
+              </span>
+            ) : (
+              <span className="rounded-full bg-teal-500/10 px-2 py-0.5 text-xs text-teal-800 dark:text-teal-200">
+                {scopeLabel(token.scope)}
+              </span>
+            )}
           </p>
           <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
             <code className="font-mono">{token.prefix}…</code> · created{" "}
             {formatDaysAgo(token.createdAt).toLowerCase()} · {lastUsed(token)}
+            {expired ? "" : ` · ${expiry(token)}`}
           </p>
         </div>
         {confirming ? (

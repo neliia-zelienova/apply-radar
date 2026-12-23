@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import type { ApiToken, ApiTokenScope, CreatedApiToken } from "@apply-radar/shared";
+import type {
+  ApiToken,
+  ApiTokenLifetimeDays,
+  ApiTokenScope,
+  CreatedApiToken,
+} from "@apply-radar/shared";
 import { api } from "../api";
 import { config } from "../config";
 
@@ -32,7 +37,11 @@ export const useApiTokens = () => {
   }, [reload]);
 
   const create = useCallback(
-    async (input: { name: string; scope: ApiTokenScope }): Promise<CreatedApiToken> => {
+    async (input: {
+      name: string;
+      scope: ApiTokenScope;
+      expiresInDays: ApiTokenLifetimeDays | null;
+    }): Promise<CreatedApiToken> => {
       const created = await api.apiTokens.create(input);
       // The list never keeps the token itself.
       const listed: ApiToken = {
@@ -42,6 +51,7 @@ export const useApiTokens = () => {
         prefix: created.prefix,
         createdAt: created.createdAt,
         lastUsedAt: created.lastUsedAt,
+        expiresAt: created.expiresAt,
       };
       setTokens((current) => [listed, ...(current ?? [])]);
       return created;

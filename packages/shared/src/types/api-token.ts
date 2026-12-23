@@ -23,7 +23,17 @@ export interface ApiToken {
   createdAt: string;
   /** ISO date-time, to within a few minutes; null when never used. */
   lastUsedAt: string | null;
+  /** ISO date-time when it stops working; null when it never expires. */
+  expiresAt: string | null;
 }
+
+/** How long a new token can last, in days (or null: no expiry). */
+export const API_TOKEN_LIFETIMES_DAYS = [7, 30, 90, 365] as const;
+export type ApiTokenLifetimeDays = (typeof API_TOKEN_LIFETIMES_DAYS)[number];
+
+/** True once the token's expiry has passed. */
+export const isApiTokenExpired = (token: Pick<ApiToken, "expiresAt">, now = Date.now()) =>
+  token.expiresAt !== null && new Date(token.expiresAt).getTime() <= now;
 
 /** Returned once, on create: the only time the token itself is available. */
 export interface CreatedApiToken extends ApiToken {
