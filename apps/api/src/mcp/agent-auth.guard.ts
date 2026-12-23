@@ -12,6 +12,14 @@ import {
 
 export type AgentRequest = Request & { agent?: TokenOwner };
 
+const MESSAGES = {
+  missing: 'Missing token. Create one in Blipfer: account menu → AI agents.',
+  invalid:
+    'This token is not valid (it may have been revoked). Create a new one in Blipfer.',
+  expired:
+    'This token has expired. Create a new one in Blipfer: account menu → AI agents.',
+};
+
 /**
  * Requires a personal access token (`Authorization: Bearer blp_…`, created in
  * the web app) and puts its owner and scope on `request.agent`. Web-session
@@ -28,19 +36,17 @@ export class AgentAuthGuard implements CanActivate {
     const token = authorization.startsWith('Bearer ')
       ? authorization.slice('Bearer '.length).trim()
       : '';
-    const owner = token ? await this.apiTokens.authenticate(token) : null;
-    if (!owner) {
+    const result = token
+      ? await this.apiTokens.check(token)
+      : { problem: 'missing' as const };
+    if ('problem' in result) {
       // Tells MCP clients that a bearer token is needed.
       http
         .getResponse<Response>()
         .setHeader('WWW-Authenticate', 'Bearer realm="blipfer"');
-      throw new UnauthorizedException(
-        token
-          ? 'This token is not valid (it may have been revoked). Create a new one in Blipfer.'
-          : 'Missing token. Create one in Blipfer: account menu → AI agents.',
-      );
+      throw new UnauthorizedException(MESSAGES[result.problem]);
     }
-    request.agent = owner;
+    request.agent = result.owner;
     return true;
   }
 }
