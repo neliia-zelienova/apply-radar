@@ -8,16 +8,25 @@ import {
   TOKEN_PREFIX,
 } from './api-tokens.service';
 
-const createPrismaMock = () => ({
-  apiTokens: {
-    findMany: vi.fn(),
-    findUnique: vi.fn(),
-    count: vi.fn(),
-    create: vi.fn(),
-    deleteMany: vi.fn(),
-    updateMany: vi.fn(),
-  },
-});
+/** Minimal Prisma mock; `$transaction(fn)` runs `fn` with the same mock. */
+const createPrismaMock = () => {
+  const prisma = {
+    apiTokens: {
+      findMany: vi.fn(),
+      findUnique: vi.fn(),
+      count: vi.fn(),
+      create: vi.fn(),
+      deleteMany: vi.fn(),
+      updateMany: vi.fn(),
+    },
+    $queryRaw: vi.fn().mockResolvedValue([]),
+    $transaction: vi.fn(),
+  };
+  prisma.$transaction.mockImplementation((fn: (tx: unknown) => unknown) =>
+    fn(prisma),
+  );
+  return prisma;
+};
 
 describe('ApiTokensService', () => {
   let prisma: ReturnType<typeof createPrismaMock>;
@@ -73,6 +82,16 @@ describe('ApiTokensService', () => {
         service.create('user-1', { name: 'x', scope: 'READ' }),
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(prisma.apiTokens.create).not.toHaveBeenCalled();
+    });
+
+    it("counts under a lock on the user's row, so parallel creates can't pass the limit", async () => {
+      await service.create('user-1', { name: 'x', scope: 'READ' });
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      const [sql] = prisma.$queryRaw.mock.calls[0] as [TemplateStringsArray];
+      expect(sql.join('')).toContain('FOR UPDATE');
+      expect(prisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        prisma.apiTokens.count.mock.invocationCallOrder[0],
+      );
     });
   });
 
