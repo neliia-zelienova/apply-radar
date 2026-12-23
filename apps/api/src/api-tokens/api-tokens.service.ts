@@ -57,22 +57,28 @@ export class ApiTokensService {
     userId: string,
     { name, scope }: CreateApiTokenDto,
   ): Promise<CreatedApiToken> {
-    const count = await this.prisma.apiTokens.count({ where: { userId } });
-    if (count >= MAX_TOKENS_PER_USER) {
-      throw new BadRequestException(
-        `You can have up to ${MAX_TOKENS_PER_USER} tokens. Revoke one you no longer use first.`,
-      );
-    }
     const token = TOKEN_PREFIX + randomBytes(32).toString('base64url');
-    const row = await this.prisma.apiTokens.create({
-      data: {
-        userId,
-        name,
-        scope,
-        tokenHash: hashToken(token),
-        prefix: token.slice(0, SHOWN_CHARS),
-      },
-      select: listed,
+    const row = await this.prisma.$transaction(async (tx) => {
+      // FOR UPDATE on the user's row makes concurrent creates for the same
+      // user wait here, so each one counts the tokens the others added and
+      // the limit can't be passed by sending several requests at once.
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+      const count = await tx.apiTokens.count({ where: { userId } });
+      if (count >= MAX_TOKENS_PER_USER) {
+        throw new BadRequestException(
+          `You can have up to ${MAX_TOKENS_PER_USER} tokens. Revoke one you no longer use first.`,
+        );
+      }
+      return tx.apiTokens.create({
+        data: {
+          userId,
+          name,
+          scope,
+          tokenHash: hashToken(token),
+          prefix: token.slice(0, SHOWN_CHARS),
+        },
+        select: listed,
+      });
     });
     return { ...row, token };
   }

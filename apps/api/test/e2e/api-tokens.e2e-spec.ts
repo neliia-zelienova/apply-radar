@@ -137,6 +137,38 @@ describe('API tokens (e2e)', () => {
     await create(bob, { name: 'bob is fine', scope: 'READ' });
   });
 
+  it("parallel requests can't pass the limit", async () => {
+    for (let i = 0; i < 8; i++)
+      await create(ann, { name: `t${i}`, scope: 'READ' });
+    // A slow count makes the race certain if the count ever runs outside the
+    // locked transaction again (the transaction's own client isn't slowed).
+    const tokens = e2e.prisma.apiTokens;
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- put back as is below
+    const original = tokens.count;
+    const count = original.bind(tokens) as (args: object) => Promise<number>;
+    tokens.count = ((args: object) =>
+      new Promise((resolve) => setTimeout(resolve, 100)).then(() =>
+        count(args),
+      )) as unknown as typeof original;
+    let statuses: number[];
+    try {
+      statuses = await Promise.all(
+        Array.from({ length: 6 }, (_, i) =>
+          request(e2e.http)
+            .post('/api/users/me/tokens')
+            .set(ann)
+            .send({ name: `parallel ${i}`, scope: 'READ' })
+            .then((res) => res.status),
+        ),
+      );
+    } finally {
+      tokens.count = original;
+    }
+    expect(statuses.filter((s) => s === 201)).toHaveLength(2);
+    expect(statuses.filter((s) => s === 400)).toHaveLength(4);
+    expect(await list(ann)).toHaveLength(10);
+  });
+
   it('deleting the account deletes its tokens', async () => {
     const { token } = await create(ann, { name: 'agent', scope: 'WRITE' });
     await request(e2e.http).delete('/api/users/me').set(ann).expect(200);
