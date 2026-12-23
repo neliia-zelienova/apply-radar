@@ -122,6 +122,20 @@ describe('MCP endpoint (e2e)', () => {
         .expect(401);
     });
 
+    it('refuses an expired token, and says it expired', async () => {
+      const { id, token } = await createToken(ann, 'READ');
+      await e2e.prisma.apiTokens.update({
+        where: { id },
+        data: { expiresAt: new Date(Date.now() - 1000) },
+      });
+      const res = await request(e2e.http)
+        .post('/api/mcp')
+        .set(bearer(token))
+        .send({})
+        .expect(401);
+      expect((res.body as { message: string }).message).toMatch(/expired/);
+    });
+
     it('answers GET and DELETE with 405 (stateless: no streams or sessions)', async () => {
       const { token } = await createToken(ann, 'READ');
       await request(e2e.http).get('/api/mcp').set(bearer(token)).expect(405);
