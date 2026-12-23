@@ -33,6 +33,14 @@ enum JobSearchOutcome {
   STOPPED
 }
 
+/// What an API token (for AI agents, over MCP) may do.
+enum ApiTokenScope {
+  /// Read applications, interviews and job searches.
+  READ
+  /// Read, plus add and change (never delete).
+  WRITE
+}
+
 model Users {
   id               String             @id @default(uuid())
   oauthId          String             @unique @map("oauth_id")
@@ -42,6 +50,7 @@ model Users {
   updatedAt        DateTime           @updatedAt @map("updated_at")
   userApplications UserApplications[]
   jobSearches      JobSearches[]
+  apiTokens        ApiTokens[]
 
   @@map("users")
 }
@@ -169,4 +178,28 @@ model Pages {
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   @@map("pages")
+}
+
+/// Personal access tokens the user creates in the web app for AI agents (MCP).
+/// Only a SHA-256 hash of the token is stored; the token itself is shown once.
+/// Deleting the row revokes it. Deleted with the user.
+model ApiTokens {
+  id         String        @id @default(uuid())
+  userId     String        @map("user_id")
+  /// The user's label, e.g. "Claude Code on my laptop".
+  name       String
+  scope      ApiTokenScope
+  tokenHash  String        @unique @map("token_hash")
+  /// The token's first characters (e.g. "blp_3fK9"), to tell tokens apart in the list.
+  prefix     String
+  createdAt  DateTime      @default(now()) @map("created_at")
+  /// Updated at most every few minutes, not on every request.
+  lastUsedAt DateTime?     @map("last_used_at")
+  /// The token stops working after this; null means it never expires.
+  expiresAt  DateTime?     @map("expires_at")
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("api_tokens")
 }
