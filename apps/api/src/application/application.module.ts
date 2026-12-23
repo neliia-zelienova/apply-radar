@@ -8,5 +8,7 @@ import { JobSearchModule } from 'src/job-search/job-search.module';
   imports: [JobSearchModule],
   controllers: [ApplicationController],
   providers: [ApplicationService, AiService],
+  // The MCP tools (agents) use the same services as the REST API.
+  exports: [ApplicationService, AiService],
 })
 export class ApplicationModule {}
