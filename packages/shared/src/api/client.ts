@@ -6,6 +6,12 @@ import {
 import type { PageSnapshot } from "../job-posting/page-snapshot";
 import type { Application, Interview } from "../types/application";
 import type { AvatarSettings } from "../types/avatar";
+import type {
+  ApiToken,
+  ApiTokenLifetimeDays,
+  ApiTokenScope,
+  CreatedApiToken,
+} from "../types/api-token";
 import { JobSearchOutcome, type JobSearch, type JobSearchScope } from "../types/job-search";
 
 /**
@@ -291,6 +297,35 @@ export const createApiClient = (options: ApiClientOptions) => {
       },
     },
 
+    /** Tokens for AI agents (MCP). Only a web session can manage them. */
+    apiTokens: {
+      /** Newest first; never includes the tokens themselves. */
+      async list(): Promise<ApiToken[]> {
+        const body = await request<unknown[]>("/users/me/tokens");
+        return body.map(toApiToken);
+      },
+      /** The returned `token` is shown to the user once and can't be read again. */
+      /** `expiresInDays` null or left out: the token never expires. */
+      async create(input: {
+        name: string;
+        scope: ApiTokenScope;
+        expiresInDays?: ApiTokenLifetimeDays | null;
+      }): Promise<CreatedApiToken> {
+        const body = await request<Record<string, unknown>>("/users/me/tokens", {
+          method: "POST",
+          body: { name: input.name, scope: input.scope, expiresInDays: input.expiresInDays ?? null },
+        });
+        const token = toApiToken(body);
+        if (typeof body.token !== "string") {
+          throw new ApiError(502, body, "The server didn't return the new token.");
+        }
+        return { ...token, token: body.token };
+      },
+      async revoke(id: string): Promise<void> {
+        await request(`/users/me/tokens/${encodeURIComponent(id)}`, { method: "DELETE" });
+      },
+    },
+
     jobSearches: {
       /** The user's searches, newest first; the current one has `endedAt: null`. */
       async list(): Promise<JobSearch[]> {
@@ -330,6 +365,19 @@ export const createApiClient = (options: ApiClientOptions) => {
         return page;
       },
     },
+  };
+};
+
+const toApiToken = (raw: unknown): ApiToken => {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  return {
+    id: String(r.id ?? ""),
+    name: String(r.name ?? ""),
+    scope: r.scope === "READ" ? "READ" : "WRITE",
+    prefix: String(r.prefix ?? ""),
+    createdAt: String(r.createdAt ?? ""),
+    lastUsedAt: typeof r.lastUsedAt === "string" ? r.lastUsedAt : null,
+    expiresAt: typeof r.expiresAt === "string" ? r.expiresAt : null,
   };
 };
 

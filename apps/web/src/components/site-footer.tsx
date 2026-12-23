@@ -6,6 +6,7 @@ const LINKS = [
   { to: "/", label: "Home" },
   { to: "/extension", label: "Extension" },
   { to: "/about", label: "About" },
+  { to: "/ai-agents", label: "AI agents" },
   { to: "/dashboard", label: "Dashboard" },
   { to: "/privacy", label: "Privacy" },
   { to: "/terms", label: "Terms" },
