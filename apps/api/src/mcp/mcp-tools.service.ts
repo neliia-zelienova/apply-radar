@@ -50,15 +50,60 @@ const daysSince = (date: Date, now = Date.now()) =>
   Math.max(0, Math.floor((now - date.getTime()) / DAY_MS));
 const day = (date: Date) => date.toISOString().slice(0, 10);
 
+/** A real calendar day (no 30 February) from YYYY-MM-DD. */
+const isCalendarDay = (value: string) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const [y, m, d] = match.slice(1).map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return (
+    date.getUTCFullYear() === y &&
+    date.getUTCMonth() === m - 1 &&
+    date.getUTCDate() === d
+  );
+};
+/**
+ * Strict ISO 8601 date-time with a time zone ("Z" or "+01:00"), so it never
+ * depends on the server's zone or on Date's loose parsing ("Dec 1" is 2001).
+ */
+const isDateTimeWithZone = (value: string) =>
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/.test(
+    value,
+  ) &&
+  isCalendarDay(value.slice(0, 10)) &&
+  !Number.isNaN(Date.parse(value));
+
 /** "2026-12-01" (a calendar day: noon UTC, so it stays that day everywhere) or a full ISO time. */
 const dateSchema = z
   .string()
-  .refine((v) => !Number.isNaN(Date.parse(v)), 'Use a date like 2026-12-01')
-  .describe('A date (YYYY-MM-DD) or ISO 8601 date-time');
+  .refine(
+    (v) => isCalendarDay(v) || isDateTimeWithZone(v),
+    'Use a date like 2026-12-01 (or a date-time with a time zone, like 2026-12-01T14:00:00+01:00)',
+  )
+  .describe('A date (YYYY-MM-DD) or ISO 8601 date-time with a time zone');
 const toIsoDate = (value: string) =>
-  /^\d{4}-\d{2}-\d{2}$/.test(value)
+  isCalendarDay(value)
     ? `${value}T12:00:00.000Z`
     : new Date(value).toISOString();
+
+/** Characters company and position can't contain (the API's name rule). */
+const NAME_CHARS_HINT = 'without | [ ] { } < > \\ or ` characters';
+/**
+ * Company and position from a page, made to pass the name rule instead of
+ * failing the import: "Engineer | Payments" -> "Engineer – Payments".
+ */
+export const cleanName = (value: string) =>
+  value
+    .replace(/\s*\|\s*/g, ' – ')
+    .replace(/[[{<]/g, '(')
+    .replace(/[\]}>]/g, ')')
+    .replace(/[\\`]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** add_application_from_link: the page read and the AI must fit well inside Hosting's 60 s. */
+const LINK_PAGE_TIMEOUT_MS = 10_000;
+const LINK_AI_TIMEOUT_MS = 25_000;
 
 // ---------------------------------------------------------------- shapes
 const listItem = (app: Application, now: number) => ({
@@ -97,6 +142,12 @@ const ok = (data: unknown): CallToolResult => ({
 });
 /** A problem the agent should see and can act on (not a protocol error). */
 export class ToolError extends Error {}
+
+/** What tool handlers use from the SDK's request context. */
+interface ToolExtra {
+  /** Aborted when the HTTP request closes (e.g. the client or Hosting gave up). */
+  signal: AbortSignal;
+}
 const fail = (message: string): CallToolResult => ({
   isError: true,
   content: [{ type: 'text', text: message }],
@@ -143,10 +194,10 @@ export class McpToolsService {
     );
     const { userId } = owner;
     const run =
-      <A>(handler: (args: A) => Promise<unknown>) =>
-      async (args: A): Promise<CallToolResult> => {
+      <A>(handler: (args: A, extra: ToolExtra) => Promise<unknown>) =>
+      async (args: A, extra: ToolExtra): Promise<CallToolResult> => {
         try {
-          return ok(await handler(args));
+          return ok(await handler(args, extra));
         } catch (error) {
           return this.toToolError(error);
         }
@@ -267,8 +318,11 @@ export class McpToolsService {
         description:
           'Adds a job application to the current job search. If one with the same link exists, returns it instead of adding a duplicate.',
         inputSchema: {
-          company: z.string().describe('Company name'),
-          position: z.string().optional().describe('Job title'),
+          company: z.string().describe(`Company name, ${NAME_CHARS_HINT}`),
+          position: z
+            .string()
+            .optional()
+            .describe(`Job title, ${NAME_CHARS_HINT}`),
           url: z.string().optional().describe('Link to the job posting'),
           status: statusSchema.optional().describe('Default: applied'),
           applied_on: dateSchema
@@ -323,7 +377,7 @@ export class McpToolsService {
           title: 'Add an application from a link',
         },
       },
-      run(async ({ url, status, applied_on }) => {
+      run(async ({ url, status, applied_on }, { signal }) => {
         const existing = await this.findByUrl(userId, url);
         if (existing)
           return { already_tracked: true, application: details(existing) };
@@ -333,26 +387,33 @@ export class McpToolsService {
           );
         }
         this.countLinkImport(userId);
-        // Shorter than the app's 15 s: page read and AI run in this one request,
-        // and Firebase Hosting ends requests after 60 s.
-        const snapshot = await fetchPageSnapshot(url, { timeoutMs: 10_000 });
+        // Page read and AI run in this one request, and Firebase Hosting ends
+        // requests after 60 s: shorter timeouts than the app's, and no AI retry.
+        const snapshot = await fetchPageSnapshot(url, {
+          timeoutMs: LINK_PAGE_TIMEOUT_MS,
+        });
         const text =
           snapshot.text || snapshot.meta.description || snapshot.title;
         const fields = text
-          ? await this.ai.parseJobPostingPage({
-              url: snapshot.url,
-              title: snapshot.title,
-              text,
-            })
+          ? await this.ai.parseJobPostingPage(
+              { url: snapshot.url, title: snapshot.title, text },
+              { timeoutMs: LINK_AI_TIMEOUT_MS, maxRetries: 0, signal },
+            )
           : null;
         if (!fields?.company) {
           throw new ToolError(
             "This page doesn't look like a job posting (or the company isn't on it). Ask the user for the company and position, then use add_application.",
           );
         }
+        // The client is gone (e.g. cut off at Hosting's limit): it was told
+        // this failed, so don't add it behind its back.
+        if (signal.aborted) {
+          throw new ToolError('The request was cancelled. Nothing was added.');
+        }
+        const position = fields.position && cleanName(fields.position);
         const body = await this.validate(CreateApplicationDto, {
-          name: fields.company,
-          position: fields.position ?? undefined,
+          name: cleanName(fields.company),
+          position: position || undefined,
           url,
           status: status && STATUS_FROM_NAME[status],
           createdAt: applied_on && toIsoDate(applied_on),
@@ -374,8 +435,8 @@ export class McpToolsService {
         inputSchema: {
           id: z.uuid(),
           status: statusSchema.optional(),
-          company: z.string().optional(),
-          position: z.string().optional(),
+          company: z.string().optional().describe(NAME_CHARS_HINT),
+          position: z.string().optional().describe(NAME_CHARS_HINT),
           url: z.string().optional(),
           applied_on: dateSchema.optional(),
           summary: z.string().optional(),
@@ -397,14 +458,7 @@ export class McpToolsService {
         },
       },
       run(async ({ id, append_note, ...args }) => {
-        let notes = args.notes;
-        if (append_note?.trim()) {
-          const current =
-            notes ?? (await this.applications.findOne(id, userId)).notes ?? '';
-          notes = [current.trim(), append_note.trim()]
-            .filter(Boolean)
-            .join('\n');
-        }
+        const appendNote = append_note?.trim() || undefined;
         const changes = {
           name: args.company,
           position: args.position,
@@ -412,15 +466,21 @@ export class McpToolsService {
           status: args.status && STATUS_FROM_NAME[args.status],
           createdAt: args.applied_on && toIsoDate(args.applied_on),
           description: args.summary,
-          notes,
+          notes: args.notes,
           favorite: args.favorite,
           archived: args.archived,
         };
-        if (Object.values(changes).every((v) => v === undefined)) {
+        if (
+          !appendNote &&
+          Object.values(changes).every((v) => v === undefined)
+        ) {
           throw new ToolError('Nothing to change: give at least one field.');
         }
         const body = await this.validate(UpdateApplicationDto, changes);
-        return details(await this.applications.update(id, userId, body));
+        // Appended under the row lock, so parallel notes are all kept.
+        return details(
+          await this.applications.update(id, userId, body, { appendNote }),
+        );
       }),
     );
 
@@ -435,8 +495,8 @@ export class McpToolsService {
           scheduled_at: z
             .string()
             .refine(
-              (v) => !Number.isNaN(Date.parse(v)),
-              'Use an ISO 8601 date-time',
+              isDateTimeWithZone,
+              'Use an ISO 8601 date-time with a time zone, e.g. 2026-12-24T14:00:00+01:00',
             )
             .describe(
               'ISO 8601 date-time with a time zone offset, e.g. 2026-12-24T14:00:00+01:00',
