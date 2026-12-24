@@ -119,7 +119,7 @@ const Shell = ({ radarEffects }: { radarEffects: boolean }) => {
             <Route
               path="ai-agents"
               element={
-                <ContentPage key="ai-agents" slug="ai-agents" fallbackTitle="AI agents" />
+                <ContentPage key="ai-agents" slug="ai-agents" />
               }
             />
             <Route

@@ -1,11 +1,3 @@
--- AI agents (MCP): a help page at /ai-agents, and a privacy policy section.
--- Pages are edited in the DB, so nothing is overwritten: the page is only
--- added if missing, and the policy section only goes in once, before
--- "## Cookies and browser storage" (a policy without that heading is left
--- alone: add the section by hand).
-
-INSERT INTO "pages" ("slug", "title", "body") VALUES
-('ai-agents', 'Use Blipfer with AI agents', $md$
 Connect an AI agent, such as Claude Code, to Blipfer and work with your job search in plain words. The agent uses Blipfer's MCP server (Model Context Protocol), with a token you create.
 
 ## What you can ask
@@ -46,30 +38,3 @@ Any MCP client that supports HTTP servers with a custom header works:
 - Each token sees only your own data. Revoke a token any time under **AI agents**: agents using it stop working immediately. A token with an expiry stops working on its own then.
 - Treat a token like a password. Don't paste it into shared files or chats.
 - What the agent reads goes to the AI service you use with it, under that service's terms. See the [Privacy Policy](/privacy).
-$md$)
-ON CONFLICT ("slug") DO NOTHING;
-
-UPDATE "pages"
-SET "body" = replace(
-      "body",
-      '## Cookies and browser storage',
-      $md$## AI agents (MCP)
-
-- **Your choice:** you can connect your own AI agent (for example Claude Code) to Blipfer under **AI agents** in the web app's account menu. Nothing is shared with an agent unless you create a token.
-- **What it can do:** with your token, the agent can read your applications, interviews and job searches and, if you allow it, add and change them. It can't delete anything, and it can't see other people's data.
-- **Tokens:** Blipfer stores only a fingerprint (hash) of each token, with its name, access level, expiry date and roughly when it was last used. Revoke a token any time; agents using it stop working immediately.
-- **Your agent's AI service:** what the agent reads is sent to the AI service you use it with (for example Anthropic, for Claude Code), under that service's terms. Blipfer doesn't control what the agent does with it.
-- **Adding from a link:** when an agent adds a job from a link, the page is read the same way as **Add by link** above.
-
-## Cookies and browser storage$md$
-    ),
-    "updated_at" = CURRENT_TIMESTAMP
-WHERE "slug" = 'privacy'
-  AND "body" LIKE '%## Cookies and browser storage%'
-  AND "body" NOT LIKE '%## AI agents (MCP)%';
-
--- A changed policy gets a new date (only if the section went in above).
-UPDATE "pages"
-SET "body" = regexp_replace("body", '_Last updated: [^_\n]*_', '_Last updated: 23 December 2026_')
-WHERE "slug" = 'privacy' AND "body" LIKE '%## AI agents (MCP)%'
-  AND "body" NOT LIKE '%_Last updated: 23 December 2026_%';

@@ -1,4 +1,5 @@
 import about from "./about.md?raw";
+import aiAgents from "./ai-agents.md?raw";
 import extension from "./extension.md?raw";
 import privacy from "./privacy.md?raw";
 import terms from "./terms.md?raw";
@@ -16,6 +17,7 @@ import terms from "./terms.md?raw";
 export const PAGES = {
   about: { title: "About Blipfer", body: about },
   extension: { title: "The Blipfer extension", body: extension },
+  "ai-agents": { title: "Use Blipfer with AI agents", body: aiAgents },
   privacy: { title: "Privacy Policy", body: privacy },
   terms: { title: "Terms of Service", body: terms },
 } as const;
