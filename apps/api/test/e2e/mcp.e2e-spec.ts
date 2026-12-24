@@ -342,6 +342,74 @@ describe('MCP endpoint (e2e)', () => {
     expect(nothing.text).toMatch(/nothing to change/i);
   });
 
+  it('accepts only real dates, and date-times with a time zone', async () => {
+    const agent = await connect((await createToken(ann, 'WRITE')).token);
+    for (const applied_on of ['Dec 1', '2026-02-30', '12/01/2026']) {
+      const bad = await call(agent, 'add_application', {
+        company: 'Acme',
+        applied_on,
+      });
+      expect(bad.isError, applied_on).toBe(true);
+      expect(bad.text).toMatch(/2026-12-01/);
+    }
+    const day = await call<Added>(agent, 'add_application', {
+      company: 'Acme',
+      applied_on: '2024-02-29',
+    });
+    expect(day.data.application.applied_on).toBe('2024-02-29');
+
+    const id = day.data.application.id;
+    for (const scheduled_at of [
+      '2026-12-24T14:00',
+      '12/24/2026 14:00',
+      '2026-12-24T25:00:00Z',
+    ]) {
+      const bad = await call(agent, 'add_interview', {
+        application_id: id,
+        scheduled_at,
+      });
+      expect(bad.isError, scheduled_at).toBe(true);
+      expect(bad.text).toMatch(/time zone/);
+    }
+    const ok = await call(agent, 'add_interview', {
+      application_id: id,
+      scheduled_at: '2026-12-24T14:00:00+01:00',
+    });
+    expect(ok.data.interviews[0].scheduled_at).toBe('2026-12-24T13:00:00.000Z');
+  });
+
+  it('keeps every note when several are added at once', async () => {
+    const agent = await connect((await createToken(ann, 'WRITE')).token);
+    const { id } = (
+      await call<Added>(agent, 'add_application', {
+        company: 'Acme',
+        notes: 'First.',
+      })
+    ).data.application;
+    const results = await Promise.all(
+      ['A', 'B', 'C', 'D', 'E'].map((line) =>
+        call(agent, 'update_application', { id, append_note: line }),
+      ),
+    );
+    expect(results.every((r) => !r.isError)).toBe(true);
+    const app = await call(agent, 'get_application', { id });
+    expect(app.data.notes!.split('\n').sort()).toEqual([
+      'A',
+      'B',
+      'C',
+      'D',
+      'E',
+      'First.',
+    ]);
+
+    const tooLong = await call(agent, 'update_application', {
+      id,
+      append_note: 'x'.repeat(500),
+    });
+    expect(tooLong.isError).toBe(true);
+    expect(tooLong.text).toMatch(/up to 500 characters/);
+  });
+
   it('explains when reading a link with AI is not available', async () => {
     const agent = await connect((await createToken(ann, 'WRITE')).token);
     const result = await call(agent, 'add_application_from_link', {
