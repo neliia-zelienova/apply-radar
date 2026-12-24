@@ -110,19 +110,19 @@ const Shell = ({ radarEffects }: { radarEffects: boolean }) => {
             <Route index element={<HomeRoute />} />
             <Route
               path="about"
-              element={<ContentPage key="about" slug="about" fallbackTitle="About" />}
+              element={<ContentPage key="about" slug="about" />}
             />
             <Route
               path="extension"
-              element={<ContentPage key="extension" slug="extension" fallbackTitle="Extension" />}
+              element={<ContentPage key="extension" slug="extension" />}
             />
             <Route
               path="privacy"
-              element={<ContentPage key="privacy" slug="privacy" fallbackTitle="Privacy Policy" />}
+              element={<ContentPage key="privacy" slug="privacy" />}
             />
             <Route
               path="terms"
-              element={<ContentPage key="terms" slug="terms" fallbackTitle="Terms of Service" />}
+              element={<ContentPage key="terms" slug="terms" />}
             />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
