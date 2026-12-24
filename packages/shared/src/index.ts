@@ -37,7 +37,6 @@ export {
   fromApiInterview,
   fromApiJobSearch,
   type ApiClient,
-  type ContentPage,
   type ApiClientOptions,
   type ApplicationInput,
   type InterviewInput,
