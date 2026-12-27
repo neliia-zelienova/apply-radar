@@ -18,7 +18,9 @@ Connect an AI agent, such as Claude Code, to Blipfer and work with your job sear
 
 4. Start Claude Code and ask about your applications.
 
-The token is shown only once. If you lose it, or it expires, create a new one and run the command again.
+The token is shown only once. If you lose it, or it expires, create a new one. Remove the old connection first, because Claude Code won't add a second server with the same name, then run the new command:
+
+`claude mcp remove --scope user blipfer`
 
 ## Other MCP clients
 
@@ -37,4 +39,5 @@ Any MCP client that supports HTTP servers with a custom header works:
 
 - Each token sees only your own data. Revoke a token any time under **AI agents**: agents using it stop working immediately. A token with an expiry stops working on its own then.
 - Treat a token like a password. Don't paste it into shared files or chats.
+- The Claude Code command contains the token, so your terminal saves it in its history (for example `~/.zsh_history`). If others can read that file, delete the line.
 - What the agent reads goes to the AI service you use with it, under that service's terms. See the [Privacy Policy](/privacy).

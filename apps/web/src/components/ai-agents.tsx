@@ -143,6 +143,11 @@ const NewToken = ({ created, onDone }: { created: CreatedApiToken; onDone: () =>
     <div className="mt-1.5">
       <CodeLine copyLabel="Copy the Claude Code command">{claudeCodeCommand(created.token)}</CodeLine>
     </div>
+    <p className="mt-2 text-xs text-gray-600 dark:text-slate-400">
+      Replacing an older token? Run{" "}
+      <code className="font-mono">claude mcp remove --scope user blipfer</code> first: Claude
+      Code won't add a server named blipfer twice.
+    </p>
     <p className="mt-2 text-sm text-gray-600 dark:text-slate-400">
       Then start Claude Code and ask: “What's waiting for a reply in Blipfer?”
     </p>
@@ -384,14 +389,20 @@ export const AiAgentsDialog = ({
           <DialogDescription>
             Let Claude Code or another MCP client work with your applications: ask what's waiting
             for a reply, add a job from a link, log an interview. It signs in with a token you
-            create here.{" "}
-            <Link
-              to="/ai-agents"
-              className="text-teal-700 underline underline-offset-2 dark:text-teal-300"
-              onClick={() => onOpenChange(false)}
-            >
-              How it works
-            </Link>
+            create here.
+            {/* Not while a new token is shown: leaving the page would lose it. */}
+            {!created && (
+              <>
+                {" "}
+                <Link
+                  to="/ai-agents"
+                  className="text-teal-700 underline underline-offset-2 dark:text-teal-300"
+                  onClick={() => onOpenChange(false)}
+                >
+                  How it works
+                </Link>
+              </>
+            )}
           </DialogDescription>
         </DialogHeader>
 
