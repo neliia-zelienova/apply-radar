@@ -113,24 +113,15 @@ lockfile changed, and the web app (`firebase deploy --only hosting`) when `apps/
 deployed if the API deploy failed. **Run workflow** (GitHub Actions → CI) on `main` deploys both. To try the Hosting rules locally: `pnpm --filter apply-radar-web build`, then
 `npx firebase-tools emulators:start --only hosting` from `apps/web`.
 
-### Editing the public pages (no deploy)
+### Editing the public pages
 
-The text of `/about`, `/extension`, `/privacy` and `/terms` lives in the `pages` table as Markdown (`slug`, `title`, `body`).
-Edit it in the Neon SQL editor or Prisma Studio (`pnpm --filter api exec prisma studio`);
-the API caches each page for 60 seconds, and browsers for another 60, so a change shows up within
-about two minutes. Raw HTML in the Markdown is shown as text; links starting with `/` stay in the app.
-
-```sql
-UPDATE pages SET body = $md$
-Your **Markdown** here.
-
-## A section
-- a point
-$md$ WHERE slug = 'about';
-```
-
-A new page is one row (`INSERT INTO pages (slug, title, body) VALUES (...)`) plus a route in
-`apps/web/src/App.tsx`.
+The text of `/about`, `/extension`, `/privacy` and `/terms` is Markdown in `apps/web/src/content/`
+(one `.md` file per page; titles in `pages.ts`). It's built into the site: edit the file, open a PR,
+and it's live with the next web deploy. Raw HTML in the Markdown is shown as text; links starting
+with `/` stay in the app. A new page is one `.md` file, one entry in `pages.ts` and a route in
+`apps/web/src/App.tsx`. The store links in `/extension`'s Install section (`{{store-links}}`) come
+from `VITE_CHROME_WEB_STORE_URL` and `VITE_EDGE_ADDONS_URL`, the same settings as the "Get extension"
+button.
 
 `/privacy` and `/terms` are the privacy policy and terms of service the Google OAuth consent screen
 and the Chrome Web Store link to (the footer links them on every public page). When you change what
