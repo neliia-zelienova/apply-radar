@@ -18,9 +18,8 @@ With a Google account, AI also writes a short summary of the role into the notes
 
 ## Install
 
-The extension isn't in the Chrome Web Store yet. To try it now:
+Blipfer works in Chrome, Edge and other desktop Chromium browsers, such as Brave, Vivaldi, Arc and Opera.
 
-1. Build it from the project: `pnpm --filter apply-radar-extension build` (the build lands in `apps/apply-radar-extension/dist`).
-2. Open `chrome://extensions` and turn on **Developer mode**.
-3. Click **Load unpacked** and choose the build folder.
-4. Pin Blipfer to the toolbar.
+{{store-links}}
+
+Then pin Blipfer to the toolbar so it's one click away.

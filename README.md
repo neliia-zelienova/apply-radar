@@ -119,7 +119,9 @@ The text of `/about`, `/extension`, `/privacy` and `/terms` is Markdown in `apps
 (one `.md` file per page; titles in `pages.ts`). It's built into the site: edit the file, open a PR,
 and it's live with the next web deploy. Raw HTML in the Markdown is shown as text; links starting
 with `/` stay in the app. A new page is one `.md` file, one entry in `pages.ts` and a route in
-`apps/web/src/App.tsx`.
+`apps/web/src/App.tsx`. The store links in `/extension`'s Install section (`{{store-links}}`) come
+from `VITE_CHROME_WEB_STORE_URL` and `VITE_EDGE_ADDONS_URL`, the same settings as the "Get extension"
+button.
 
 `/privacy` and `/terms` are the privacy policy and terms of service the Google OAuth consent screen
 and the Chrome Web Store link to (the footer links them on every public page). When you change what
