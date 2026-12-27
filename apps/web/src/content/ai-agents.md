@@ -10,7 +10,7 @@ Connect an AI agent, such as Claude Code, to Blipfer and work with your job sear
 
 ## Connect Claude Code
 
-1. Sign in to the [dashboard](/dashboard) and open **AI agents** in the account menu. Before your first token there's also a robot button after **Add application**.
+1. Sign in to the [dashboard](/dashboard) and open **AI agents** in the account menu. On a computer, before your first token, there's also a robot button after **Add application**.
 2. Create a token. Choose **Read and write** to let the agent add and change applications, or **Read only**, and how long it works (90 days unless you pick another time).
 3. Copy the command shown with your token and run it in a terminal:
 

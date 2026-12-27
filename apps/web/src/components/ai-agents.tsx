@@ -34,7 +34,8 @@ type Tokens = ReturnType<typeof useApiTokens>;
 /**
  * Icon button after "Add application" in the dashboard toolbar, behind a thin
  * separator: only while the user has no tokens (after that, the account menu's
- * "AI agents" opens the list).
+ * "AI agents" opens the list). Not on phones: connecting an agent takes a
+ * terminal on a computer, and the toolbar keeps its single row there.
  */
 export const ConnectAgentButton = ({
   tokens,
@@ -46,13 +47,13 @@ export const ConnectAgentButton = ({
   if (!tokens || tokens.length > 0) return null;
   return (
     <>
-      <span aria-hidden className="h-5 w-px bg-black/10 dark:bg-white/15" />
+      <span aria-hidden className="h-5 w-px bg-black/10 max-sm:hidden dark:bg-white/15" />
       <button
         type="button"
         onClick={onClick}
         aria-label="Connect an AI agent"
         title="Connect an AI agent"
-        className={buttonClasses({ variant: "outline", size: "sm", className: "w-9 px-0!" })}
+        className={buttonClasses({ variant: "outline", size: "sm", className: "w-9 px-0! max-sm:hidden" })}
       >
         <Bot className="h-4 w-4" />
       </button>
