@@ -351,7 +351,6 @@ export const Dashboard = ({
           right={
             <div className="flex items-center gap-2">
               <GetExtensionButton />
-              <ConnectAgentButton tokens={apiTokens.tokens} onClick={() => setAiAgentsOpen(true)} />
               <AccountMenu
                 profile={profile}
                 avatar={avatar}
@@ -397,15 +396,19 @@ export const Dashboard = ({
               {!viewing && (
                 <>
                   <AddByLinkButton onCreate={(app) => store.createApplication(app)} />
-                  <ApplicationForm
-                    onSave={(app) => store.createApplication(app)}
-                    triggerComponent={
-                      <Button variant="primary" size="sm">
-                        <Plus className="h-4 w-4" />
-                        Add application
-                      </Button>
-                    }
-                  />
+                  {/* With the AI agent button (and its separator), so they wrap together. */}
+                  <span className="inline-flex items-center gap-2">
+                    <ApplicationForm
+                      onSave={(app) => store.createApplication(app)}
+                      triggerComponent={
+                        <Button variant="primary" size="sm">
+                          <Plus className="h-4 w-4" />
+                          Add application
+                        </Button>
+                      }
+                    />
+                    <ConnectAgentButton tokens={apiTokens.tokens} onClick={() => setAiAgentsOpen(true)} />
+                  </span>
                 </>
               )}
             </div>

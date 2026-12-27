@@ -32,9 +32,9 @@ import { claudeCodeCommand, mcpUrl, type useApiTokens } from "../hooks/use-api-t
 type Tokens = ReturnType<typeof useApiTokens>;
 
 /**
- * "Connect AI agent" in the dashboard header, next to "Get extension": only
- * while the user has no tokens (the list is in the account menu after that).
- * Icon only on narrow windows.
+ * Icon button after "Add application" in the dashboard toolbar, behind a thin
+ * separator: only while the user has no tokens (after that, the account menu's
+ * "AI agents" opens the list).
  */
 export const ConnectAgentButton = ({
   tokens,
@@ -45,20 +45,18 @@ export const ConnectAgentButton = ({
 }) => {
   if (!tokens || tokens.length > 0) return null;
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label="Connect an AI agent"
-      title="Connect an AI agent, such as Claude Code"
-      className={buttonClasses({
-        variant: "outline",
-        size: "sm",
-        className: "max-sm:w-9 max-sm:px-0",
-      })}
-    >
-      <Bot className="h-4 w-4" />
-      <span className="max-sm:hidden">Connect AI agent</span>
-    </button>
+    <>
+      <span aria-hidden className="h-5 w-px bg-black/10 dark:bg-white/15" />
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label="Connect an AI agent"
+        title="Connect an AI agent"
+        className={buttonClasses({ variant: "outline", size: "sm", className: "w-9 px-0!" })}
+      >
+        <Bot className="h-4 w-4" />
+      </button>
+    </>
   );
 };
 

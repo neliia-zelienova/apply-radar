@@ -151,7 +151,7 @@ End-to-end check (built extension in Chromium, mocked API, local test pages):
 
 Signed-in users can connect an AI agent (Claude Code or any MCP client) at `POST /api/mcp`
 (`https://blipfer.web.app/api/mcp` in production). The user creates a personal access token in the
-dashboard (account menu → **AI agents**, or **Connect AI agent** in the header) and adds the server:
+dashboard (account menu → **AI agents**, or the robot button after **Add application** before the first token) and adds the server:
 
 ```bash
 claude mcp add --transport http --scope user blipfer https://blipfer.web.app/api/mcp \
