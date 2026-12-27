@@ -2,9 +2,8 @@ import Markdown, { type Components } from "react-markdown";
 import { Link } from "react-router";
 
 /**
- * Styles for Markdown from the DB. Raw HTML in it is shown as text (react-markdown's
- * default) and unsafe links (javascript: etc.) are dropped, so an edit can't inject
- * scripts.
+ * Styles for the pages' Markdown (src/content). Raw HTML in it is shown as text
+ * (react-markdown's default) and unsafe links (javascript: etc.) are dropped.
  */
 const components: Components = {
   h1: ({ children }) => (
