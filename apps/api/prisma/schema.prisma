@@ -71,13 +71,37 @@ model JobSearches {
   createdAt DateTime          @default(now()) @map("created_at")
   updatedAt DateTime          @updatedAt @map("updated_at")
 
-  user         Users          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         Users             @relation(fields: [userId], references: [id], onDelete: Cascade)
   applications Applications[]
+  shares       JobSearchShares[]
 
   /// At most one current search per user.
   @@unique([userId], map: "job_searches_one_current_per_user", where: raw("ended_at IS NULL"))
   @@index([userId, startedAt])
   @@map("job_searches")
+}
+
+/// Public links to a picture of a job search's radar ("Share" in the web app),
+/// at /r/<code>. The picture is drawn from `snapshot`, made when the link was
+/// created: counts and each application's status and age, plus a display name
+/// and the offer's company if the user chose to add them. Never company names
+/// otherwise, positions, links, notes or ids. Deleted with the search.
+model JobSearchShares {
+  id          String    @id @default(uuid())
+  jobSearchId String    @map("job_search_id")
+  /// 128 random bits, base64url (22 characters).
+  code        String    @unique
+  /// Hash of what the picture was made from: sharing again unchanged reuses the link.
+  fingerprint String
+  snapshot    Json
+  createdAt   DateTime  @default(now()) @map("created_at")
+  /// Set by "Stop sharing"; the link then shows "not found".
+  revokedAt   DateTime? @map("revoked_at")
+
+  jobSearch JobSearches @relation(fields: [jobSearchId], references: [id], onDelete: Cascade)
+
+  @@index([jobSearchId, createdAt])
+  @@map("job_search_shares")
 }
 
 model Applications {

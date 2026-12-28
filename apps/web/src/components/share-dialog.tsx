@@ -1,0 +1,507 @@
+import { useEffect, useRef, useState } from "react";
+import { Check, Copy, Download, Link2, Loader2, RefreshCw, Share2 } from "lucide-react";
+import {
+  SHARE_DISPLAY_NAME_MAX,
+  searchTitle,
+  shareIntentUrl,
+  type JobSearch,
+  type ShareFormat,
+  type ShareLink,
+  type ShareTheme,
+} from "@apply-radar/shared";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Button,
+  Checkbox,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  Input,
+  StatusBanner,
+  Textarea,
+  useThemeContext,
+} from "@apply-radar/ui";
+import { api } from "../api";
+
+const FORMATS: { value: ShareFormat; label: string; ratio: string; width: number; height: number }[] = [
+  { value: "square", label: "Square", ratio: "1:1", width: 1080, height: 1080 },
+  { value: "portrait", label: "Portrait", ratio: "4:5", width: 1080, height: 1350 },
+  { value: "landscape", label: "Wide", ratio: "16:9", width: 1920, height: 1080 },
+  { value: "link", label: "Link preview", ratio: "1.91:1", width: 1200, height: 630 },
+];
+
+const NETWORKS = [
+  { value: "linkedin", label: "LinkedIn" },
+  { value: "x", label: "X" },
+  { value: "threads", label: "Threads" },
+] as const;
+
+/** Waits until typing pauses, so the preview isn't redrawn on every key. */
+const useDebounced = <T,>(value: T, ms: number) => {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return debounced;
+};
+
+/** As the API stores it: trimmed, single spaces. */
+const cleanName = (name: string) => name.replace(/\s+/g, " ").trim();
+
+const errorText = (e: unknown, fallback: string) =>
+  e instanceof Error && e.message && !/^Request failed/.test(e.message) ? e.message : fallback;
+
+/** "Copy" that says "Copied" for a moment. */
+const CopyButton = ({ text, label }: { text: string; label: string }) => {
+  const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
+  return (
+    <Button
+      type="button"
+      variant="secondary"
+      size="sm"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          setCopied(true);
+          setFailed(false);
+          setTimeout(() => setCopied(false), 2000);
+        } catch {
+          setFailed(true);
+        }
+      }}
+    >
+      {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+      {copied ? "Copied" : failed ? "Select and copy" : label}
+    </Button>
+  );
+};
+
+const choiceClass = (active: boolean) =>
+  `cursor-pointer rounded-full border px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40 ${
+    active
+      ? "border-teal-600 bg-teal-600 text-white dark:border-teal-400 dark:bg-teal-400 dark:text-slate-900"
+      : "border-gray-200 text-gray-700 hover:border-teal-500/50 dark:border-white/15 dark:text-slate-200"
+  }`;
+
+/**
+ * "Share radar": a picture of the search (any time, not only when it ended)
+ * to download in several sizes, and a public link to post on LinkedIn, X or
+ * Threads. The picture shows counts and blips only; the name and the offer's
+ * company appear only when the user adds them.
+ */
+export const ShareDialog = ({
+  open,
+  onOpenChange,
+  search,
+  hasOffer,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  search: JobSearch;
+  /** An application of this search is at Offer (so its company can be named). */
+  hasOffer: boolean;
+}) => {
+  const { theme: appTheme } = useThemeContext();
+  const [format, setFormat] = useState<ShareFormat>("square");
+  const [theme, setTheme] = useState<ShareTheme>(appTheme);
+  const [displayName, setDisplayName] = useState("");
+  const [showOfferCompany, setShowOfferCompany] = useState(false);
+
+  const [preview, setPreview] = useState<{ url: string; key: string } | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+
+  // undefined: not loaded yet; null: not shared.
+  const [link, setLink] = useState<ShareLink | null | undefined>(undefined);
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [postText, setPostText] = useState("");
+  const [confirmStop, setConfirmStop] = useState(false);
+
+  const name = cleanName(useDebounced(displayName, 400));
+  const offerCompany = hasOffer && showOfferCompany;
+  const key = `${format}|${theme}|${name}|${offerCompany}`;
+
+  // The search's link, when the dialog opens; its choices become the defaults,
+  // so the picture and the link match.
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    setLink(undefined);
+    setLinkError(null);
+    api.shares
+      .current(search.id)
+      .then((current) => {
+        if (cancelled) return;
+        setLink(current);
+        if (current) {
+          setTheme(current.theme);
+          setDisplayName(current.displayName ?? "");
+          setShowOfferCompany(!!current.offerCompany);
+          setPostText(current.text);
+        }
+      })
+      .catch((e: unknown) => {
+        if (cancelled) return;
+        setLink(null);
+        setLinkError(errorText(e, "Couldn't check whether this search is shared."));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, search.id]);
+
+  // The preview: the same PNG the download saves (drawn by the server).
+  const latest = useRef(key);
+  useEffect(() => {
+    if (!open) return;
+    latest.current = key;
+    setPreviewError(null);
+    api.shares
+      .image(search.id, { format, theme, displayName: name, showOfferCompany: offerCompany })
+      .then((blob) => {
+        if (latest.current !== key) return;
+        setPreview((old) => {
+          if (old) URL.revokeObjectURL(old.url);
+          return { url: URL.createObjectURL(blob), key };
+        });
+      })
+      .catch((e: unknown) => {
+        if (latest.current === key) setPreviewError(errorText(e, "Couldn't draw the picture. Try again."));
+      });
+  }, [open, search.id, format, theme, name, offerCompany, key]);
+
+  // Free the last picture when the dialog closes.
+  useEffect(() => {
+    if (open) return;
+    setPreview((old) => {
+      if (old) URL.revokeObjectURL(old.url);
+      return null;
+    });
+  }, [open]);
+
+  const loading = !preview || preview.key !== key;
+  const size = FORMATS.find((f) => f.value === format)!;
+
+  const download = () => {
+    if (!preview || loading) return;
+    const a = document.createElement("a");
+    a.href = preview.url;
+    a.download = `blipfer-radar-${size.ratio.replace(":", "x")}-${theme}.png`;
+    a.click();
+  };
+
+  const linkMatches =
+    !!link &&
+    link.theme === theme &&
+    (link.displayName ?? "") === cleanName(displayName) &&
+    !!link.offerCompany === offerCompany;
+  const linkCurrent = !!link && linkMatches && link.upToDate;
+
+  const createLink = async () => {
+    setLinkBusy(true);
+    setLinkError(null);
+    try {
+      const created = await api.shares.create(search.id, {
+        theme,
+        displayName: cleanName(displayName),
+        showOfferCompany: offerCompany,
+      });
+      setLink(created);
+      setPostText(created.text);
+    } catch (e) {
+      setLinkError(errorText(e, "Couldn't make the link. Check your connection and try again."));
+    } finally {
+      setLinkBusy(false);
+    }
+  };
+
+  const stopSharing = async () => {
+    setLinkBusy(true);
+    setLinkError(null);
+    try {
+      await api.shares.stop(search.id);
+      setLink(null);
+      setPostText("");
+    } catch (e) {
+      setLinkError(errorText(e, "Couldn't stop sharing. Try again."));
+    } finally {
+      setLinkBusy(false);
+      setConfirmStop(false);
+    }
+  };
+
+  return (
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="max-w-4xl!">
+          <DialogHeader>
+            <DialogTitle>Share your radar</DialogTitle>
+            <DialogDescription>
+              A picture of {search.endedAt ? `"${searchTitle(search)}"` : "your current search"}: how many
+              applications, interviews and offers, and where they sit on the radar. Company names,
+              positions, links and notes are never on it.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="mt-2 grid gap-6 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+            {/* Preview */}
+            <div className="flex items-start justify-center">
+              <div
+                className="relative w-full overflow-hidden rounded-xl bg-black/[0.04] ring-1 ring-black/10 dark:bg-white/[0.04] dark:ring-white/10"
+                style={{ aspectRatio: `${size.width} / ${size.height}`, maxHeight: "60vh" }}
+              >
+                {preview && (
+                  <img
+                    src={preview.url}
+                    alt="Preview of the picture"
+                    className={`h-full w-full object-contain transition-opacity ${loading ? "opacity-50" : ""}`}
+                  />
+                )}
+                {loading && !previewError && (
+                  <span className="absolute inset-0 flex items-center justify-center">
+                    <Loader2 className="h-6 w-6 animate-spin text-teal-600 dark:text-teal-300" />
+                    <span className="sr-only">Drawing the picture…</span>
+                  </span>
+                )}
+                {previewError && (
+                  <p role="alert" className="absolute inset-x-3 top-3 text-sm text-red-700 dark:text-red-300">
+                    {previewError}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Choices */}
+            <div className="flex flex-col gap-4">
+              <fieldset>
+                <legend className="mb-2 text-sm font-medium text-gray-700 dark:text-slate-200">Size</legend>
+                <div className="flex flex-wrap gap-2">
+                  {FORMATS.map((f) => (
+                    <button
+                      key={f.value}
+                      type="button"
+                      aria-pressed={format === f.value}
+                      onClick={() => setFormat(f.value)}
+                      className={choiceClass(format === f.value)}
+                    >
+                      {f.label} <span className="opacity-70">{f.ratio}</span>
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+
+              <fieldset>
+                <legend className="mb-2 text-sm font-medium text-gray-700 dark:text-slate-200">Theme</legend>
+                <div className="flex flex-wrap gap-2">
+                  {(["light", "dark"] as const).map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={theme === value}
+                      onClick={() => setTheme(value)}
+                      className={choiceClass(theme === value)}
+                    >
+                      {value === "light" ? "Light" : "Dark"}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+
+              <Field
+                label="Your name (optional)"
+                hint={
+                  <span className="text-xs text-gray-500 dark:text-slate-400">
+                    Shown as "{cleanName(displayName) || "Alex"}'s job search". Leave it empty to stay anonymous.
+                  </span>
+                }
+              >
+                <Input
+                  aria-label="Your name"
+                  placeholder="e.g. Alex"
+                  maxLength={SHARE_DISPLAY_NAME_MAX}
+                  value={displayName}
+                  onChange={(event) => setDisplayName(event.target.value)}
+                />
+              </Field>
+
+              {hasOffer && (
+                <label className="flex cursor-pointer items-start gap-2.5 text-sm text-gray-700 dark:text-slate-200">
+                  <Checkbox
+                    className="mt-0.5"
+                    checked={showOfferCompany}
+                    onCheckedChange={setShowOfferCompany}
+                    ariaLabel="Name the company of my offer"
+                  />
+                  <span>
+                    Name the company of my offer
+                    <span className="block text-xs text-gray-500 dark:text-slate-400">
+                      Only that one company; no others are ever shown.
+                    </span>
+                  </span>
+                </label>
+              )}
+
+              <div>
+                <Button type="button" variant="secondary" size="sm" disabled={loading} onClick={download}>
+                  <Download className="h-4 w-4" />
+                  Download PNG
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          {/* The public link */}
+          <section aria-labelledby="share-link-title" className="mt-6 border-t border-gray-100 pt-5 dark:border-white/10">
+            <h3 id="share-link-title" className="flex items-center gap-2 text-sm font-semibold">
+              <Link2 className="h-4 w-4" />
+              Post it with a link
+            </h3>
+            <p className="mt-1 text-sm text-gray-500 dark:text-slate-400">
+              Anyone with the link can see this picture (in the theme you picked) and nothing else. Posts on
+              LinkedIn, X and Threads show it as the link's preview.
+            </p>
+
+            {linkError && (
+              <p
+                role="alert"
+                className="mt-3 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-200"
+              >
+                {linkError}
+              </p>
+            )}
+
+            {link === undefined ? (
+              <p className="mt-3 flex items-center gap-2 text-sm text-gray-500 dark:text-slate-400">
+                <Loader2 className="h-4 w-4 animate-spin" /> Checking…
+              </p>
+            ) : !link ? (
+              <div className="mt-3">
+                <Button type="button" variant="primary" size="sm" disabled={linkBusy} onClick={() => void createLink()}>
+                  {linkBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Share2 className="h-4 w-4" />}
+                  Create public link
+                </Button>
+              </div>
+            ) : (
+              <div className="mt-3 flex flex-col gap-3">
+                {!linkCurrent && (
+                  <StatusBanner tone="info">
+                    <span className="flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        {linkMatches
+                          ? "Your search changed since this link was made. Update it to share your latest radar."
+                          : "This link shows your earlier choices. Update it to share the picture above."}{" "}
+                        Older links keep working until you stop sharing.
+                      </span>
+                      <Button type="button" variant="secondary" size="sm" disabled={linkBusy} onClick={() => void createLink()}>
+                        {linkBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                        Update link
+                      </Button>
+                    </span>
+                  </StatusBanner>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    aria-label="Public link"
+                    readOnly
+                    value={link.url}
+                    onFocus={(event) => event.currentTarget.select()}
+                    className="min-w-0 flex-1"
+                  />
+                  <CopyButton text={link.url} label="Copy link" />
+                </div>
+
+                <Field
+                  label="Post text"
+                  hint={
+                    <span className="text-xs text-gray-500 dark:text-slate-400">
+                      X and Threads get this text with the link. LinkedIn takes only the link: copy the text and paste
+                      it into your post.
+                    </span>
+                  }
+                >
+                  <Textarea
+                    aria-label="Post text"
+                    rows={2}
+                    maxLength={250}
+                    value={postText}
+                    onChange={(event) => setPostText(event.target.value)}
+                  />
+                </Field>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {NETWORKS.map((network) => (
+                    <a
+                      key={network.value}
+                      href={shareIntentUrl(network.value, link.url, postText)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-teal-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-teal-500/30 dark:bg-teal-400 dark:text-slate-900 dark:hover:bg-teal-300"
+                    >
+                      Share on {network.label}
+                    </a>
+                  ))}
+                  <CopyButton text={postText} label="Copy text" />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="ml-auto text-red-600 dark:text-red-300"
+                    disabled={linkBusy}
+                    onClick={() => setConfirmStop(true)}
+                  >
+                    Stop sharing
+                  </Button>
+                </div>
+              </div>
+            )}
+          </section>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={confirmStop} onOpenChange={setConfirmStop}>
+        <AlertDialogContent>
+          <AlertDialogHeader icon={<Share2 size={18} />} tone="warning">
+            <AlertDialogTitle>Stop sharing this search?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Every link to this search stops working, including links in posts you already made: they'll show
+              "not found". Sites that already saved the preview may keep showing it for a while. You can share
+              again later; that makes a new link.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel asChild>
+              <Button variant="secondary" size="sm">
+                Cancel
+              </Button>
+            </AlertDialogCancel>
+            <AlertDialogAction asChild>
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={(event) => {
+                  event.preventDefault();
+                  void stopSharing();
+                }}
+              >
+                Stop sharing
+              </Button>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+};

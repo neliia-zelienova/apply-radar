@@ -1,0 +1,292 @@
+import { createHash } from 'node:crypto';
+
+/*
+ * What a shared radar shows. Built on the server from the user's data, then
+ * stored with the share and drawn from there, so a public link can only ever
+ * show these fields: counts, each blip's status and age, and the two things
+ * the user chose to add (a display name, the offer's company).
+ * Never in here: company names (unless chosen for the offer), positions,
+ * links, summaries, notes, interviews or ids.
+ */
+
+export type ShareStatus = 'PENDING' | 'INTERVIEW' | 'OFFERED' | 'REJECTED';
+export type ShareOutcome = 'OFFER' | 'PAUSED' | 'STOPPED';
+export type ShareTheme = 'light' | 'dark';
+
+export const SHARE_THEMES: readonly ShareTheme[] = ['light', 'dark'];
+
+/** Longest display name and offer company kept (longer ones are cut). */
+export const DISPLAY_NAME_MAX = 40;
+export const OFFER_COMPANY_MAX = 60;
+
+export interface ShareSnapshot {
+  /** Format version, for snapshots stored by older code. */
+  v: 1;
+  theme: ShareTheme;
+  /** "Now" for the picture: when the search ended, or when it was shared. */
+  asOf: string;
+  /** How long the search ran until asOf, in whole days (at least 1). */
+  days: number;
+  ended: boolean;
+  outcome: ShareOutcome | null;
+  applications: number;
+  /** Applications that ever reached an interview (or an offer). */
+  interviews: number;
+  /** Applications that ever reached an offer. */
+  offers: number;
+  /** One per application on the radar (archived ones are left out, as on the dashboard). */
+  blips: ShareBlip[];
+  displayName: string | null;
+  offerCompany: string | null;
+}
+
+export interface ShareBlip {
+  s: ShareStatus;
+  /** Days since applying, at asOf. */
+  d: number;
+}
+
+export interface SnapshotSearch {
+  startedAt: Date;
+  endedAt: Date | null;
+  outcome: ShareOutcome | null;
+}
+
+export interface SnapshotApplication {
+  id: string;
+  /** The company. Used only when the user chose to name the offer's company. */
+  name: string;
+  status: ShareStatus;
+  createdAt: Date;
+  archived: boolean;
+  statusChanges: { toStatus: ShareStatus; changedAt: Date }[];
+}
+
+export interface ShareOptions {
+  theme: ShareTheme;
+  displayName?: string | null;
+  showOfferCompany?: boolean;
+}
+
+const DAY_MS = 86_400_000;
+
+/** Trims, collapses spaces, drops control characters and cuts to `max` characters. */
+export const cleanText = (value: string | null | undefined, max: number) => {
+  const text = (value ?? '')
+    // Control characters, zero-width and text-direction marks.
+    .replace(
+      // eslint-disable-next-line no-control-regex
+      /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,
+      ' ',
+    )
+    .replace(/\s+/g, ' ')
+    .trim();
+  const chars = [...text];
+  return chars.length > max ? chars.slice(0, max).join('').trimEnd() : text;
+};
+
+const reached = (app: SnapshotApplication, statuses: ShareStatus[]) =>
+  statuses.includes(app.status) ||
+  app.statusChanges.some((change) => statuses.includes(change.toStatus));
+
+/** When an application got its offer (its latest change to Offered), for picking the newest offer. */
+const offeredAt = (app: SnapshotApplication) =>
+  Math.max(
+    app.createdAt.getTime(),
+    ...app.statusChanges
+      .filter((change) => change.toStatus === 'OFFERED')
+      .map((change) => change.changedAt.getTime()),
+  );
+
+export const buildSnapshot = (
+  search: SnapshotSearch,
+  applications: readonly SnapshotApplication[],
+  options: ShareOptions,
+  now: Date,
+): ShareSnapshot => {
+  const asOf = search.endedAt ?? now;
+  // Applications can be dated before the search started (imports, edited dates).
+  const start = Math.min(
+    search.startedAt.getTime(),
+    ...applications.map((app) => app.createdAt.getTime()),
+  );
+  const days = Math.max(1, Math.floor((asOf.getTime() - start) / DAY_MS));
+
+  const blips = applications
+    .filter((app) => !app.archived)
+    .map(
+      (app): ShareBlip => ({
+        s: app.status,
+        d: Math.max(
+          0,
+          Math.floor((asOf.getTime() - app.createdAt.getTime()) / DAY_MS),
+        ),
+      }),
+    )
+    .sort((a, b) => a.d - b.d || a.s.localeCompare(b.s));
+
+  const offered = applications
+    .filter((app) => app.status === 'OFFERED')
+    .sort((a, b) => offeredAt(b) - offeredAt(a));
+  const offerCompany =
+    options.showOfferCompany && offered.length > 0
+      ? cleanText(offered[0].name, OFFER_COMPANY_MAX) || null
+      : null;
+
+  return {
+    v: 1,
+    theme: options.theme,
+    asOf: asOf.toISOString(),
+    days,
+    ended: search.endedAt !== null,
+    outcome: search.outcome,
+    applications: applications.length,
+    interviews: applications.filter((app) =>
+      reached(app, ['INTERVIEW', 'OFFERED']),
+    ).length,
+    offers: applications.filter((app) => reached(app, ['OFFERED'])).length,
+    blips,
+    displayName: cleanText(options.displayName, DISPLAY_NAME_MAX) || null,
+    offerCompany,
+  };
+};
+
+/**
+ * Changes when anything the picture is made from changes (an application
+ * added, removed, archived, re-dated or moved to another status; the search
+ * ended; other options), but not just because time passed. Sharing again with
+ * the same fingerprint reuses the existing link.
+ */
+export const snapshotFingerprint = (
+  search: SnapshotSearch,
+  applications: readonly SnapshotApplication[],
+  snapshot: ShareSnapshot,
+) => {
+  const apps = applications
+    .map((app) => [
+      app.id,
+      app.status,
+      app.createdAt.getTime(),
+      app.archived,
+      app.statusChanges.some((c) => c.toStatus === 'INTERVIEW'),
+      app.statusChanges.some((c) => c.toStatus === 'OFFERED'),
+    ])
+    .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+  const data = {
+    v: snapshot.v,
+    startedAt: search.startedAt.getTime(),
+    endedAt: search.endedAt?.getTime() ?? null,
+    outcome: search.outcome,
+    theme: snapshot.theme,
+    displayName: snapshot.displayName,
+    offerCompany: snapshot.offerCompany,
+    apps,
+  };
+  return createHash('sha256').update(JSON.stringify(data)).digest('base64url');
+};
+
+const STATUSES: readonly ShareStatus[] = [
+  'PENDING',
+  'INTERVIEW',
+  'OFFERED',
+  'REJECTED',
+];
+const OUTCOMES: readonly ShareOutcome[] = ['OFFER', 'PAUSED', 'STOPPED'];
+
+const count = (value: unknown) =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? Math.floor(value)
+    : 0;
+
+/** Reads a stored snapshot back, keeping only known fields and values. */
+export const parseSnapshot = (raw: unknown): ShareSnapshot | null => {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  if (r.v !== 1) return null;
+  const blips = Array.isArray(r.blips) ? r.blips : [];
+  return {
+    v: 1,
+    theme: r.theme === 'dark' ? 'dark' : 'light',
+    asOf:
+      typeof r.asOf === 'string' && !Number.isNaN(Date.parse(r.asOf))
+        ? r.asOf
+        : new Date(0).toISOString(),
+    days: Math.max(1, count(r.days)),
+    ended: r.ended === true,
+    outcome: OUTCOMES.includes(r.outcome as ShareOutcome)
+      ? (r.outcome as ShareOutcome)
+      : null,
+    applications: count(r.applications),
+    interviews: count(r.interviews),
+    offers: count(r.offers),
+    blips: blips.flatMap((b: unknown) => {
+      const blip = (b ?? {}) as Record<string, unknown>;
+      return STATUSES.includes(blip.s as ShareStatus)
+        ? [{ s: blip.s as ShareStatus, d: count(blip.d) }]
+        : [];
+    }),
+    displayName:
+      typeof r.displayName === 'string'
+        ? cleanText(r.displayName, DISPLAY_NAME_MAX) || null
+        : null,
+    offerCompany:
+      typeof r.offerCompany === 'string'
+        ? cleanText(r.offerCompany, OFFER_COMPANY_MAX) || null
+        : null,
+  };
+};
+
+// ---------------------------------------------------------------------------
+// Words, shared by the picture, the public page and the post text
+// ---------------------------------------------------------------------------
+
+const plural = (n: number, one: string, many = `${one}s`) =>
+  `${n} ${n === 1 ? one : many}`;
+
+/** "5 days", "9 weeks", "4 months". */
+export const formatDuration = (days: number) => {
+  if (days < 14) return plural(days, 'day');
+  if (days < 120) return plural(Math.round(days / 7), 'week');
+  return plural(Math.round(days / 30.44), 'month');
+};
+
+/** Whether the picture celebrates an offer. */
+export const hasOffer = (s: ShareSnapshot) =>
+  s.outcome === 'OFFER' || (!s.ended && s.offers > 0);
+
+/** The big words on the picture, as two lines. */
+export const headline = (s: ShareSnapshot): [string, string] => {
+  const duration = formatDuration(s.days);
+  if (hasOffer(s)) {
+    if (s.ended) {
+      return s.offerCompany
+        ? [`Joining ${s.offerCompany}`, `after ${duration}`]
+        : ['Found a job', `after ${duration}`];
+    }
+    return s.offerCompany
+      ? [`Offer from ${s.offerCompany}`, `after ${duration}`]
+      : ['Got an offer', `after ${duration}`];
+  }
+  return s.ended
+    ? [`${duration} of`, 'job searching']
+    : [duration, 'into my job search'];
+};
+
+/** "Alex's job search" or "Job search". */
+export const kicker = (s: ShareSnapshot) =>
+  s.displayName ? `${s.displayName}'s job search` : 'Job search';
+
+/** "42 applications · 6 interviews · 1 offer" ("0 offers" left out). */
+export const statsLine = (s: ShareSnapshot) =>
+  [
+    plural(s.applications, 'application'),
+    plural(s.interviews, 'interview'),
+    // Left out while there is none.
+    ...(s.offers > 0 ? [plural(s.offers, 'offer')] : []),
+  ].join(' · ');
+
+/** Suggested post text (the user can edit it before posting). */
+export const postText = (s: ShareSnapshot) => {
+  const [first, second] = headline(s);
+  return `${first} ${second}: ${statsLine(s)}. Tracked with Blipfer.`;
+};

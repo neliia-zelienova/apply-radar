@@ -13,6 +13,7 @@ import type {
   CreatedApiToken,
 } from "../types/api-token";
 import { JobSearchOutcome, type JobSearch, type JobSearchScope } from "../types/job-search";
+import type { ShareFormat, ShareLink, ShareOptions } from "../types/share";
 
 /**
  * Framework-free client for the Blipfer API, shared by the extension and
@@ -141,11 +142,11 @@ export const createApiClient = (options: ApiClientOptions) => {
     return refreshing;
   };
 
-  /** Authenticated JSON request with one refresh-and-retry on 401. */
-  const request = async <T>(
+  /** Authenticated request with one refresh-and-retry on 401; throws ApiError unless ok. */
+  const authed = async (
     path: string,
     init: { method?: string; body?: unknown } = {},
-  ): Promise<T> => {
+  ): Promise<Response> => {
     let response = await send(path, init, await options.tokens.get());
 
     if (response.status === 401) {
@@ -158,10 +159,15 @@ export const createApiClient = (options: ApiClientOptions) => {
       response = await send(path, init, token);
     }
 
-    const body = await parse(response);
-    if (!response.ok) throw new ApiError(response.status, body);
-    return body as T;
+    if (!response.ok) throw new ApiError(response.status, await parse(response));
+    return response;
   };
+
+  /** Authenticated JSON request. */
+  const request = async <T>(
+    path: string,
+    init: { method?: string; body?: unknown } = {},
+  ): Promise<T> => (await parse(await authed(path, init))) as T;
 
   type ListPage = {
     data: Array<{ application: unknown }>;
@@ -350,6 +356,64 @@ export const createApiClient = (options: ApiClientOptions) => {
         );
       },
     },
+
+    /** Sharing a search's radar as a picture and a public link. */
+    shares: {
+      /** The search's newest working link, or null. */
+      async current(jobSearchId: string): Promise<ShareLink | null> {
+        const body = await request<{ share: unknown }>(
+          `/job-search/${encodeURIComponent(jobSearchId)}/share`,
+        );
+        return body?.share ? toShareLink(body.share) : null;
+      },
+      /** Makes the link public (or returns the existing one if nothing changed). */
+      async create(jobSearchId: string, input: ShareOptions): Promise<ShareLink> {
+        return toShareLink(
+          await request(`/job-search/${encodeURIComponent(jobSearchId)}/share`, {
+            method: "POST",
+            body: compact({ ...input, displayName: input.displayName?.trim() || undefined }),
+          }),
+        );
+      },
+      /** Stops every link of the search. */
+      async stop(jobSearchId: string): Promise<void> {
+        await request(`/job-search/${encodeURIComponent(jobSearchId)}/share`, {
+          method: "DELETE",
+        });
+      },
+      /** The picture of the search as it is now (PNG), to preview or download. Shares nothing. */
+      async image(
+        jobSearchId: string,
+        input: ShareOptions & { format: ShareFormat },
+      ): Promise<Blob> {
+        const query = new URLSearchParams({ format: input.format, theme: input.theme });
+        const name = input.displayName?.trim();
+        if (name) query.set("displayName", name);
+        if (input.showOfferCompany) query.set("showOfferCompany", "true");
+        const response = await authed(
+          `/job-search/${encodeURIComponent(jobSearchId)}/share/image?${query}`,
+        );
+        return response.blob();
+      },
+    },
+  };
+};
+
+const toShareLink = (raw: unknown): ShareLink => {
+  const r = (raw ?? {}) as Raw;
+  const url = str(r.url);
+  if (!url || !str(r.code)) throw new ApiError(502, raw, "The server returned an unreadable link.");
+  return {
+    code: String(r.code),
+    url,
+    imageUrl: str(r.imageUrl) ?? "",
+    createdAt: isoString(r.createdAt),
+    text: str(r.text) ?? "",
+    theme: r.theme === "dark" ? "dark" : "light",
+    displayName: str(r.displayName) ?? null,
+    offerCompany: str(r.offerCompany) ?? null,
+    reused: r.reused === true,
+    upToDate: r.upToDate !== false,
   };
 };
 
