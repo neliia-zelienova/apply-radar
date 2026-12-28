@@ -173,7 +173,7 @@ claude mcp add --transport http --scope user blipfer https://blipfer.web.app/api
 Try it locally: start the API, create a token in the local dashboard, then
 `claude mcp add --transport http blipfer-local http://localhost:3010/api/mcp --header "Authorization: Bearer blp_…"`.
 
-### CSV import and export (web dashboard)
+### CSV import and export
 
 Account menu → **Export to CSV** / **Import from CSV** (also "import them from a spreadsheet" in
 the empty list). Both run in the browser on top of the REST API: no endpoint of their own.
@@ -189,6 +189,14 @@ the empty list). Both run in the browser on top of the REST API: no endpoint of 
   Rows already in Blipfer (same link, or same company and position without a link) start
   unticked. Each ticked row is a `POST /application` in the current search, without an id, so a
   re-import never overwrites anything. Interviews aren't imported. Up to 1000 rows per file.
+- **Extension** (settings menu → **Import from CSV** / **Export to CSV**, with an account and in
+  "Device only" mode): same file format and reading, with a basic preview: rows are ticked or
+  unticked, not edited, and rows that can't be saved can't be ticked. Export is what the
+  extension shows (the current search, or this device). Each row gets a client UUID when the
+  file is read (a retry resends the same one); device-only rows are saved one at a time
+  (`chrome.storage` rewrites the whole list). In the toolbar popup, Import opens the side panel
+  first, since a file dialog can close the popup. Code:
+  `apps/apply-radar-extension/src/components/csv/csv-tools.tsx`.
 
 ### Extension: store build
 

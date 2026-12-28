@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Settings, LogIn, LogOut, Trash2, Sun, Moon, Palette, Radar } from "lucide-react";
+import { Settings, LogIn, LogOut, Trash2, Sun, Moon, Palette, Radar, FileUp, FileDown } from "lucide-react";
 import {
   DropdownMenuRoot,
   DropdownMenuTrigger,
@@ -21,6 +21,7 @@ import {
   useThemeContext,
 } from "@apply-radar/ui";
 import { useAuthContext } from "../../context/auth-context";
+import { useCsvContext } from "../../context/csv-context";
 import { api } from "../../services/app-radar-api";
 import { accountAvatarStore, localAvatarStore } from "../../utils/avatar-stores";
 
@@ -33,6 +34,7 @@ export const SettingsDropdown = () => {
     useAuthContext();
   const { theme, toggleTheme } = useThemeContext();
   const radarEffects = useRadarEffects();
+  const csv = useCsvContext();
   const isGoogleAuth = authType === "google";
   const [pickerOpen, setPickerOpen] = useState(false);
   const { avatar, saveAvatar } = useAvatarSettings({
@@ -142,6 +144,18 @@ export const SettingsDropdown = () => {
               <Palette className="h-4 w-4" />
               Change avatar
             </DropdownMenuItem>
+          )}
+          {authType && csv && (
+            <>
+              <DropdownMenuItem className={MENU_ITEM} onSelect={csv.importCsv}>
+                <FileUp className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+                <span className="text-sm">Import from CSV</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem className={MENU_ITEM} onSelect={csv.exportCsv}>
+                <FileDown className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+                <span className="text-sm">Export to CSV</span>
+              </DropdownMenuItem>
+            </>
           )}
           {!isGoogleAuth && (
             <DropdownMenuItem
