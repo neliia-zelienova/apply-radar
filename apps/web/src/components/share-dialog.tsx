@@ -40,6 +40,9 @@ const FORMATS: { value: ShareFormat; label: string; ratio: string; width: number
   { value: "link", label: "Link preview", ratio: "1.91:1", width: 1200, height: 630 },
 ];
 
+/** The preview's tallest size, so the dialog fits a laptop screen (portrait is the tallest). */
+const PREVIEW_MAX_HEIGHT = "min(58vh, 520px)";
+
 const NETWORKS = [
   { value: "linkedin", label: "LinkedIn" },
   { value: "x", label: "X" },
@@ -114,7 +117,10 @@ export const ShareDialog = ({
   hasOffer: boolean;
 }) => {
   const { theme: appTheme } = useThemeContext();
-  const [format, setFormat] = useState<ShareFormat>("square");
+  /** Download: pick a size. Link: the preview is the link's own picture (1.91:1). */
+  const [tab, setTab] = useState<"download" | "link">("download");
+  const [downloadFormat, setDownloadFormat] = useState<ShareFormat>("square");
+  const format: ShareFormat = tab === "link" ? "link" : downloadFormat;
   const [theme, setTheme] = useState<ShareTheme>(appTheme);
   const [displayName, setDisplayName] = useState("");
   const [showOfferCompany, setShowOfferCompany] = useState(false);
@@ -139,6 +145,7 @@ export const ShareDialog = ({
     if (!open) return;
     let cancelled = false;
     setLink(undefined);
+    setTab("download");
     setLinkError(null);
     api.shares
       .current(search.id)
@@ -146,6 +153,8 @@ export const ShareDialog = ({
         if (cancelled) return;
         setLink(current);
         if (current) {
+          // Already shared: open on the link.
+          setTab("link");
           setTheme(current.theme);
           setDisplayName(current.displayName ?? "");
           setShowOfferCompany(!!current.offerCompany);
@@ -245,7 +254,7 @@ export const ShareDialog = ({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-4xl!">
+        <DialogContent className="max-w-5xl!">
           <DialogHeader>
             <DialogTitle>Share your radar</DialogTitle>
             <DialogDescription>
@@ -255,18 +264,22 @@ export const ShareDialog = ({
             </DialogDescription>
           </DialogHeader>
 
-          <div className="mt-2 grid gap-6 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-            {/* Preview */}
-            <div className="flex items-start justify-center">
+          <div className="mt-2 grid gap-6 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+            {/* Preview: stays in view if the right column scrolls. */}
+            <div className="flex items-start justify-center md:sticky md:top-0 md:self-start">
               <div
                 className="relative w-full overflow-hidden rounded-xl bg-black/[0.04] ring-1 ring-black/10 dark:bg-white/[0.04] dark:ring-white/10"
-                style={{ aspectRatio: `${size.width} / ${size.height}`, maxHeight: "60vh" }}
+                // As wide as the column, but never taller than the limit: keeps the picture's shape.
+                style={{
+                  aspectRatio: `${size.width} / ${size.height}`,
+                  maxWidth: `calc(${PREVIEW_MAX_HEIGHT} * ${size.width / size.height})`,
+                }}
               >
                 {preview && (
                   <img
                     src={preview.url}
                     alt="Preview of the picture"
-                    className={`h-full w-full object-contain transition-opacity ${loading ? "opacity-50" : ""}`}
+                    className={`block h-full w-full object-contain transition-opacity ${loading ? "opacity-50" : ""}`}
                   />
                 )}
                 {loading && !previewError && (
@@ -283,27 +296,12 @@ export const ShareDialog = ({
               </div>
             </div>
 
-            {/* Choices */}
-            <div className="flex flex-col gap-4">
-              <fieldset>
-                <legend className="mb-2 text-sm font-medium text-gray-700 dark:text-slate-200">Size</legend>
-                <div className="flex flex-wrap gap-2">
-                  {FORMATS.map((f) => (
-                    <button
-                      key={f.value}
-                      type="button"
-                      aria-pressed={format === f.value}
-                      onClick={() => setFormat(f.value)}
-                      className={choiceClass(format === f.value)}
-                    >
-                      {f.label} <span className="opacity-70">{f.ratio}</span>
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-
-              <fieldset>
-                <legend className="mb-2 text-sm font-medium text-gray-700 dark:text-slate-200">Theme</legend>
+            <div className="flex min-w-0 flex-col gap-4">
+              {/* For both the download and the link */}
+              <div role="group" aria-labelledby="share-theme" className="flex items-center gap-3">
+                <span id="share-theme" className="text-sm font-medium text-gray-700 dark:text-slate-200">
+                  Theme
+                </span>
                 <div className="flex flex-wrap gap-2">
                   {(["light", "dark"] as const).map((value) => (
                     <button
@@ -317,13 +315,13 @@ export const ShareDialog = ({
                     </button>
                   ))}
                 </div>
-              </fieldset>
+              </div>
 
               <Field
                 label="Your name (optional)"
                 hint={
                   <span className="text-xs text-gray-500 dark:text-slate-400">
-                    Shown as "{cleanName(displayName) || "Alex"}'s job search". Leave it empty to stay anonymous.
+                    Shown as "{cleanName(displayName) || "Alex"}'s job search". Empty: anonymous.
                   </span>
                 }
               >
@@ -353,121 +351,182 @@ export const ShareDialog = ({
                 </label>
               )}
 
-              <div>
-                <Button type="button" variant="secondary" size="sm" disabled={loading} onClick={download}>
-                  <Download className="h-4 w-4" />
-                  Download PNG
-                </Button>
+              {/* Download or post */}
+              <div
+                role="tablist"
+                aria-label="How to share"
+                className="mt-1 grid grid-cols-2 gap-1 rounded-xl bg-black/[0.05] p-1 dark:bg-white/[0.06]"
+              >
+                {(
+                  [
+                    { value: "download", label: "Download", icon: Download },
+                    { value: "link", label: "Post with a link", icon: Link2 },
+                  ] as const
+                ).map(({ value, label, icon: Icon }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="tab"
+                    id={`share-tab-${value}`}
+                    aria-selected={tab === value}
+                    aria-controls={`share-panel-${value}`}
+                    onClick={() => setTab(value)}
+                    className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40 ${
+                      tab === value
+                        ? "bg-white text-gray-900 shadow-sm dark:bg-slate-800 dark:text-slate-100"
+                        : "text-gray-600 hover:text-gray-900 dark:text-slate-400 dark:hover:text-slate-100"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                    {label}
+                  </button>
+                ))}
               </div>
+
+              {tab === "download" ? (
+                <div
+                  role="tabpanel"
+                  id="share-panel-download"
+                  aria-labelledby="share-tab-download"
+                  className="flex flex-col gap-4"
+                >
+                  <fieldset>
+                    <legend className="mb-2 text-sm font-medium text-gray-700 dark:text-slate-200">Size</legend>
+                    <div className="flex flex-wrap gap-2">
+                      {FORMATS.map((f) => (
+                        <button
+                          key={f.value}
+                          type="button"
+                          aria-pressed={downloadFormat === f.value}
+                          onClick={() => setDownloadFormat(f.value)}
+                          className={choiceClass(downloadFormat === f.value)}
+                        >
+                          {f.label} <span className="opacity-70">{f.ratio}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+                  <p className="-mt-1 text-xs text-gray-500 dark:text-slate-400">
+                    Downloading shares nothing: post the picture yourself, anywhere.
+                  </p>
+                  <div>
+                    <Button type="button" variant="primary" size="sm" disabled={loading} onClick={download}>
+                      <Download className="h-4 w-4" />
+                      Download PNG
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  role="tabpanel"
+                  id="share-panel-link"
+                  aria-labelledby="share-tab-link"
+                  className="flex flex-col gap-3"
+                >
+                  <p className="text-sm text-gray-500 dark:text-slate-400">
+                    Anyone with the link sees only this picture, as the link's preview on LinkedIn, X and Threads.
+                  </p>
+
+                  {linkError && (
+                    <p
+                      role="alert"
+                      className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-200"
+                    >
+                      {linkError}
+                    </p>
+                  )}
+
+                  {link === undefined ? (
+                    <p className="flex items-center gap-2 text-sm text-gray-500 dark:text-slate-400">
+                      <Loader2 className="h-4 w-4 animate-spin" /> Checking…
+                    </p>
+                  ) : !link ? (
+                    <div>
+                      <Button type="button" variant="primary" size="sm" disabled={linkBusy} onClick={() => void createLink()}>
+                        {linkBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Share2 className="h-4 w-4" />}
+                        Create public link
+                      </Button>
+                    </div>
+                  ) : (
+                    <>
+                      {!linkCurrent && (
+                        <StatusBanner tone="info">
+                          <span className="flex flex-wrap items-center justify-between gap-2">
+                            <span>
+                              {linkMatches
+                                ? "Your search changed since this link was made."
+                                : "This link has your earlier choices."}
+                            </span>
+                            <Button type="button" variant="secondary" size="sm" disabled={linkBusy} onClick={() => void createLink()}>
+                              {linkBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                              Update link
+                            </Button>
+                          </span>
+                        </StatusBanner>
+                      )}
+
+                      <div className="flex items-center gap-2">
+                        <Input
+                          aria-label="Public link"
+                          readOnly
+                          value={link.url}
+                          onFocus={(event) => event.currentTarget.select()}
+                          className="min-w-0 flex-1"
+                        />
+                        <CopyButton text={link.url} label="Copy link" />
+                      </div>
+
+                      <div className="flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <label htmlFor="share-post-text" className="text-sm font-medium text-gray-700 dark:text-slate-300">
+                            Post text
+                          </label>
+                          <CopyButton text={postText} label="Copy text" />
+                        </div>
+                        <Textarea
+                          id="share-post-text"
+                          aria-label="Post text"
+                          rows={3}
+                          maxLength={250}
+                          value={postText}
+                          onChange={(event) => setPostText(event.target.value)}
+                        />
+                        <span className="text-xs text-gray-500 dark:text-slate-400">
+                          X and Threads add it to the post. LinkedIn takes only the link: paste the text yourself.
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm text-gray-500 dark:text-slate-400">Share on</span>
+                        {NETWORKS.map((network) => (
+                          <a
+                            key={network.value}
+                            href={shareIntentUrl(network.value, link.url, postText)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`Share on ${network.label}`}
+                            className="inline-flex items-center rounded-lg bg-teal-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-teal-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-teal-500/30 dark:bg-teal-400 dark:text-slate-900 dark:hover:bg-teal-300"
+                          >
+                            {network.label}
+                          </a>
+                        ))}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="ml-auto text-red-600 dark:text-red-300"
+                          disabled={linkBusy}
+                          onClick={() => setConfirmStop(true)}
+                        >
+                          Stop sharing
+                        </Button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           </div>
-
-          {/* The public link */}
-          <section aria-labelledby="share-link-title" className="mt-6 border-t border-gray-100 pt-5 dark:border-white/10">
-            <h3 id="share-link-title" className="flex items-center gap-2 text-sm font-semibold">
-              <Link2 className="h-4 w-4" />
-              Post it with a link
-            </h3>
-            <p className="mt-1 text-sm text-gray-500 dark:text-slate-400">
-              Anyone with the link can see this picture (in the theme you picked) and nothing else. Posts on
-              LinkedIn, X and Threads show it as the link's preview.
-            </p>
-
-            {linkError && (
-              <p
-                role="alert"
-                className="mt-3 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-200"
-              >
-                {linkError}
-              </p>
-            )}
-
-            {link === undefined ? (
-              <p className="mt-3 flex items-center gap-2 text-sm text-gray-500 dark:text-slate-400">
-                <Loader2 className="h-4 w-4 animate-spin" /> Checking…
-              </p>
-            ) : !link ? (
-              <div className="mt-3">
-                <Button type="button" variant="primary" size="sm" disabled={linkBusy} onClick={() => void createLink()}>
-                  {linkBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Share2 className="h-4 w-4" />}
-                  Create public link
-                </Button>
-              </div>
-            ) : (
-              <div className="mt-3 flex flex-col gap-3">
-                {!linkCurrent && (
-                  <StatusBanner tone="info">
-                    <span className="flex flex-wrap items-center justify-between gap-2">
-                      <span>
-                        {linkMatches
-                          ? "Your search changed since this link was made. Update it to share your latest radar."
-                          : "This link shows your earlier choices. Update it to share the picture above."}{" "}
-                        Older links keep working until you stop sharing.
-                      </span>
-                      <Button type="button" variant="secondary" size="sm" disabled={linkBusy} onClick={() => void createLink()}>
-                        {linkBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-                        Update link
-                      </Button>
-                    </span>
-                  </StatusBanner>
-                )}
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <Input
-                    aria-label="Public link"
-                    readOnly
-                    value={link.url}
-                    onFocus={(event) => event.currentTarget.select()}
-                    className="min-w-0 flex-1"
-                  />
-                  <CopyButton text={link.url} label="Copy link" />
-                </div>
-
-                <Field
-                  label="Post text"
-                  hint={
-                    <span className="text-xs text-gray-500 dark:text-slate-400">
-                      X and Threads get this text with the link. LinkedIn takes only the link: copy the text and paste
-                      it into your post.
-                    </span>
-                  }
-                >
-                  <Textarea
-                    aria-label="Post text"
-                    rows={2}
-                    maxLength={250}
-                    value={postText}
-                    onChange={(event) => setPostText(event.target.value)}
-                  />
-                </Field>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {NETWORKS.map((network) => (
-                    <a
-                      key={network.value}
-                      href={shareIntentUrl(network.value, link.url, postText)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-teal-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-teal-500/30 dark:bg-teal-400 dark:text-slate-900 dark:hover:bg-teal-300"
-                    >
-                      Share on {network.label}
-                    </a>
-                  ))}
-                  <CopyButton text={postText} label="Copy text" />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="ml-auto text-red-600 dark:text-red-300"
-                    disabled={linkBusy}
-                    onClick={() => setConfirmStop(true)}
-                  >
-                    Stop sharing
-                  </Button>
-                </div>
-              </div>
-            )}
-          </section>
         </DialogContent>
       </Dialog>
 
