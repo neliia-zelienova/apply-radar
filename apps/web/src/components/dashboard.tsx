@@ -35,6 +35,8 @@ import type { Profile } from "../hooks/use-session";
 import { AccountMenu } from "./account-menu";
 import { AddByLinkButton } from "./add-by-link";
 import { AiAgentsDialog, ConnectAgentButton } from "./ai-agents";
+import { ExportCsvDialog } from "./export-csv-dialog";
+import { ImportCsv, type ImportCsvHandle } from "./import-csv";
 import { BrandLink } from "./brand-link";
 import { GetExtensionButton } from "./get-extension-button";
 import { JobSearchMenu } from "./job-search-menu";
@@ -197,6 +199,8 @@ export const Dashboard = ({
   const jobSearches = useJobSearches();
   const apiTokens = useApiTokens();
   const [aiAgentsOpen, setAiAgentsOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const importRef = useRef<ImportCsvHandle>(null);
   // The job search shown: null = the current one.
   const [viewingId, setViewingId] = useState<string | null>(null);
   const viewing = viewingId
@@ -358,6 +362,9 @@ export const Dashboard = ({
                 onSignOut={onSignOut}
                 onDeleteAccount={onDeleteAccount}
                 onOpenAiAgents={() => setAiAgentsOpen(true)}
+                onExportCsv={() => setExportOpen(true)}
+                // New applications go to the current search, so not while viewing a past one.
+                onImportCsv={viewing ? undefined : () => importRef.current?.pickFile()}
               />
             </div>
           }
@@ -571,6 +578,7 @@ export const Dashboard = ({
                     ? () => setAddingFromEmpty(Date.now())
                     : undefined
                 }
+                onImport={() => importRef.current?.pickFile()}
                 rowActions={
                   viewing
                     ? (app) => [
@@ -611,6 +619,20 @@ export const Dashboard = ({
       )}
 
       <AiAgentsDialog open={aiAgentsOpen} onOpenChange={setAiAgentsOpen} tokens={apiTokens} />
+      <ExportCsvDialog
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        viewing={viewing}
+        searches={jobSearches.searches}
+      />
+      <ImportCsv
+        ref={importRef}
+        onImported={() => {
+          void store.reload();
+          // The search's application count changed.
+          void jobSearches.reload();
+        }}
+      />
     </>
   );
 };
