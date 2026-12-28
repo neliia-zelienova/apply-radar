@@ -34,7 +34,7 @@ export interface ShareSnapshot {
   interviews: number;
   /** Applications that ever reached an offer. */
   offers: number;
-  /** One per application on the radar (archived ones are left out, as on the dashboard). */
+  /** One per application on the radar. */
   blips: ShareBlip[];
   displayName: string | null;
   offerCompany: string | null;
@@ -104,16 +104,18 @@ export const buildSnapshot = (
   options: ShareOptions,
   now: Date,
 ): ShareSnapshot => {
+  // Archived applications are left out everywhere (counts, radar, dates, the
+  // offer's company), so the picture matches the dashboard's totals.
+  const apps = applications.filter((app) => !app.archived);
   const asOf = search.endedAt ?? now;
   // Applications can be dated before the search started (imports, edited dates).
   const start = Math.min(
     search.startedAt.getTime(),
-    ...applications.map((app) => app.createdAt.getTime()),
+    ...apps.map((app) => app.createdAt.getTime()),
   );
   const days = Math.max(1, Math.floor((asOf.getTime() - start) / DAY_MS));
 
-  const blips = applications
-    .filter((app) => !app.archived)
+  const blips = apps
     .map(
       (app): ShareBlip => ({
         s: app.status,
@@ -125,7 +127,7 @@ export const buildSnapshot = (
     )
     .sort((a, b) => a.d - b.d || a.s.localeCompare(b.s));
 
-  const offered = applications
+  const offered = apps
     .filter((app) => app.status === 'OFFERED')
     .sort((a, b) => offeredAt(b) - offeredAt(a));
   const offerCompany =
@@ -140,11 +142,10 @@ export const buildSnapshot = (
     days,
     ended: search.endedAt !== null,
     outcome: search.outcome,
-    applications: applications.length,
-    interviews: applications.filter((app) =>
-      reached(app, ['INTERVIEW', 'OFFERED']),
-    ).length,
-    offers: applications.filter((app) => reached(app, ['OFFERED'])).length,
+    applications: apps.length,
+    interviews: apps.filter((app) => reached(app, ['INTERVIEW', 'OFFERED']))
+      .length,
+    offers: apps.filter((app) => reached(app, ['OFFERED'])).length,
     blips,
     displayName: cleanText(options.displayName, DISPLAY_NAME_MAX) || null,
     offerCompany,

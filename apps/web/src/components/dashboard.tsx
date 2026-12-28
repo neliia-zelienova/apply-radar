@@ -640,7 +640,7 @@ export const Dashboard = ({
           open={shareOpen}
           onOpenChange={setShareOpen}
           search={shareSearch}
-          hasOffer={store.allApplications.some((app) => app.status === ApplicationStatus.OFFERED)}
+          hasOffer={store.allApplications.some((app) => !app.archived && app.status === ApplicationStatus.OFFERED)}
         />
       )}
       <ExportCsvDialog

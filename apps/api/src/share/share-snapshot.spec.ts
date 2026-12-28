@@ -45,12 +45,20 @@ describe('buildSnapshot', () => {
         statusChanges: [{ toStatus: 'INTERVIEW', changedAt: daysAgo(2) }],
       }),
       app({ id: 'd', status: 'OFFERED' }),
-      // Archived: counted, but not on the radar (as on the dashboard).
+      // Archived: left out entirely (as in the dashboard's totals), even when
+      // it reached an offer or is older than the search.
       app({ id: 'e', status: 'REJECTED', archived: true }),
+      app({
+        id: 'f',
+        status: 'OFFERED',
+        archived: true,
+        createdAt: daysAgo(400),
+        statusChanges: [{ toStatus: 'OFFERED', changedAt: daysAgo(3) }],
+      }),
     ];
     const s = buildSnapshot(running, apps, { theme: 'light' }, now);
     expect(s).toMatchObject({
-      applications: 5,
+      applications: 4,
       interviews: 3,
       offers: 1,
       days: 63,
@@ -133,6 +141,14 @@ describe('buildSnapshot', () => {
         statusChanges: [{ toStatus: 'OFFERED', changedAt: daysAgo(2) }],
       }),
       app({ id: 'c', name: 'Not An Offer', status: 'INTERVIEW' }),
+      // Archived: never named, even as the newest offer.
+      app({
+        id: 'd',
+        name: 'Archived Offer',
+        status: 'OFFERED',
+        archived: true,
+        statusChanges: [{ toStatus: 'OFFERED', changedAt: daysAgo(1) }],
+      }),
     ];
     expect(
       buildSnapshot(running, apps, { theme: 'light' }, now).offerCompany,
