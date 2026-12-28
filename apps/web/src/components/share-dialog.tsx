@@ -29,6 +29,10 @@ import {
   Input,
   StatusBanner,
   Textarea,
+  TooltipContent,
+  TooltipProvider,
+  TooltipRoot,
+  TooltipTrigger,
   useThemeContext,
 } from "@apply-radar/ui";
 import { api } from "../api";
@@ -66,28 +70,52 @@ const errorText = (e: unknown, fallback: string) =>
   e instanceof Error && e.message && !/^Request failed/.test(e.message) ? e.message : fallback;
 
 /** "Copy" that says "Copied" for a moment. */
-const CopyButton = ({ text, label }: { text: string; label: string }) => {
-  const [copied, setCopied] = useState(false);
-  const [failed, setFailed] = useState(false);
+/**
+ * An icon-only copy button with a tooltip. If the browser won't let us write
+ * to the clipboard, it selects the text in `target` so the user can copy it.
+ */
+const CopyButton = ({ text, label, target }: { text: string; label: string; target: string }) => {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  // Radix closes a tooltip on click; keep it open to show "Copied".
+  const [hover, setHover] = useState(false);
+  const tip = state === "copied" ? "Copied" : state === "failed" ? "Selected: press Ctrl+C or ⌘C" : label;
   return (
-    <Button
-      type="button"
-      variant="secondary"
-      size="sm"
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(text);
-          setCopied(true);
-          setFailed(false);
-          setTimeout(() => setCopied(false), 2000);
-        } catch {
-          setFailed(true);
-        }
-      }}
-    >
-      {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-      {copied ? "Copied" : failed ? "Select and copy" : label}
-    </Button>
+    <TooltipProvider>
+      <TooltipRoot open={hover || state !== "idle"} onOpenChange={setHover}>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            aria-label={label}
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(text);
+                setState("copied");
+                setTimeout(() => setState("idle"), 2000);
+              } catch {
+                const field = document.getElementById(target);
+                if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
+                  field.focus();
+                  field.select();
+                }
+                setState("failed");
+                setTimeout(() => setState("idle"), 4000);
+              }
+            }}
+            className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-black/[0.06] text-gray-700 transition-colors hover:bg-black/[0.1] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-black/10 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/[0.16] dark:focus-visible:ring-white/15"
+          >
+            {state === "copied" ? (
+              <Check className="h-4 w-4 text-teal-600 dark:text-teal-300" />
+            ) : (
+              <Copy className="h-4 w-4" />
+            )}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent>{tip}</TooltipContent>
+      </TooltipRoot>
+      <span role="status" className="sr-only">
+        {state === "copied" ? `${label}: copied` : ""}
+      </span>
+    </TooltipProvider>
   );
 };
 
@@ -467,30 +495,31 @@ export const ShareDialog = ({
 
                       <div className="flex items-center gap-2">
                         <Input
+                          id="share-link-url"
                           aria-label="Public link"
                           readOnly
                           value={link.url}
                           onFocus={(event) => event.currentTarget.select()}
                           className="min-w-0 flex-1"
                         />
-                        <CopyButton text={link.url} label="Copy link" />
+                        <CopyButton text={link.url} label="Copy link" target="share-link-url" />
                       </div>
 
                       <div className="flex flex-col gap-1.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <label htmlFor="share-post-text" className="text-sm font-medium text-gray-700 dark:text-slate-300">
-                            Post text
-                          </label>
-                          <CopyButton text={postText} label="Copy text" />
+                        <label htmlFor="share-post-text" className="text-sm font-medium text-gray-700 dark:text-slate-300">
+                          Post text
+                        </label>
+                        <div className="flex items-start gap-2">
+                          <Textarea
+                            id="share-post-text"
+                            rows={3}
+                            maxLength={250}
+                            value={postText}
+                            onChange={(event) => setPostText(event.target.value)}
+                            className="min-w-0 flex-1"
+                          />
+                          <CopyButton text={postText} label="Copy post text" target="share-post-text" />
                         </div>
-                        <Textarea
-                          id="share-post-text"
-                          aria-label="Post text"
-                          rows={3}
-                          maxLength={250}
-                          value={postText}
-                          onChange={(event) => setPostText(event.target.value)}
-                        />
                         <span className="text-xs text-gray-500 dark:text-slate-400">
                           X and Threads add it to the post. LinkedIn takes only the link: paste the text yourself.
                         </span>
