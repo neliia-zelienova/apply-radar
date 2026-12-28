@@ -296,13 +296,33 @@ const shorten = (text: string, max: number) => {
 };
 
 /** A link the API will accept (with or without https://), or null. */
-const looksLikeLink = (value: string) => {
-  try {
-    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`);
-    return /^https?:$/.test(url.protocol) && url.hostname.includes(".") && !/\s/.test(value);
-  } catch {
-    return false;
-  }
+/** A domain label: letters (any script), digits and inner hyphens. */
+const LABEL = /^[a-z0-9\u00a1-\uffff](?:[a-z0-9\u00a1-\uffff-]{0,61}[a-z0-9\u00a1-\uffff])?$/i;
+/** Top-level domain: 2+ letters, or punycode. */
+const TLD = /^(?:[a-z\u00a1-\u00a8\u00aa-\ud7ff\uf900-\ufdcf\ufdf0-\uffef]{2,}|xn--[a-z0-9-]{2,})$/i;
+const IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
+
+/**
+ * A link the API accepts (class-validator IsUrl, no protocol required):
+ * http(s) or none (the API also takes ftp: not a job link), a real domain with a TLD (no underscores) or an IPv4
+ * address, no spaces. Checked on the text itself, not on what URL() makes of
+ * it (URL turns "1.5" into 1.0.0.5).
+ */
+export const looksLikeLink = (value: string) => {
+  if (!value || /\s/.test(value)) return false;
+  const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(value);
+  if (scheme && !/^https?$/i.test(scheme[1])) return false;
+  // "mailto:…" and the like (but not "example.com:8080").
+  if (!scheme && /^[a-z][a-z0-9+.-]*:(?!\d)/i.test(value)) return false;
+  const rest = scheme ? value.slice(scheme[0].length) : value;
+  if (rest.startsWith("/")) return false;
+  const authority = rest.split(/[/?#]/, 1)[0];
+  const port = /:(\d{1,5})$/.exec(authority);
+  if (port && Number(port[1]) > 65535) return false;
+  const host = authority.slice(authority.lastIndexOf("@") + 1).replace(/:\d{1,5}$/, "");
+  if (IPV4.test(host)) return true;
+  const labels = host.split(".");
+  return labels.length >= 2 && labels.every((label) => LABEL.test(label)) && TLD.test(labels[labels.length - 1]);
 };
 
 /**
@@ -433,8 +453,13 @@ export const draftProblems = (draft: CsvDraft): Partial<Record<CsvField, string>
   if (UNSAFE_NAME.test(draft.position)) problems.position = "Remove | < > { } [ ] \\ and `.";
   else if (draft.position.length > CSV_LIMITS.position) problems.position = `Up to ${CSV_LIMITS.position} characters.`;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.appliedDate)) problems.appliedDate = "Enter a date.";
-  if (draft.url.trim() && !looksLikeLink(draft.url.trim())) problems.url = "Enter a link, like https://jobs.example.com/123.";
-  if (draft.notes.length > CSV_LIMITS.notes) problems.notes = `Up to ${CSV_LIMITS.notes} characters.`;
+  const url = draft.url.trim();
+  if (url.length > CSV_LIMITS.url) problems.url = `Up to ${CSV_LIMITS.url} characters.`;
+  else if (url && !looksLikeLink(url)) problems.url = "Enter a link, like https://jobs.example.com/123.";
+  if (draft.description.trim().length > CSV_LIMITS.description) {
+    problems.description = `Up to ${CSV_LIMITS.description} characters.`;
+  }
+  if (draft.notes.trim().length > CSV_LIMITS.notes) problems.notes = `Up to ${CSV_LIMITS.notes} characters.`;
   return problems;
 };
 
@@ -470,28 +495,36 @@ const linkKey = (url: string) => {
 const nameKey = (name: string, position: string) =>
   `${name.trim().toLowerCase().replace(/\s+/g, " ")}|${position.trim().toLowerCase().replace(/\s+/g, " ")}`;
 
+/** What a row repeats: an application in Blipfer, or an earlier row of the same file (`line`). */
+export interface CsvDuplicate {
+  company: string;
+  line?: number;
+}
+
 /**
  * Finds drafts that are already in Blipfer (or earlier in the same file): the
  * same link, or, for a draft without a link, the same company and position.
- * Returns line → the company it duplicates.
+ * Returns line → what it repeats.
  */
-export const findDuplicates = (drafts: CsvDraft[], existing: Application[]): Map<number, string> => {
-  const byLink = new Map<string, string>();
-  const byName = new Map<string, string>();
-  const remember = (url: string, name: string, position: string) => {
+export const findDuplicates = (drafts: CsvDraft[], existing: Application[]): Map<number, CsvDuplicate> => {
+  const byLink = new Map<string, CsvDuplicate>();
+  const byName = new Map<string, CsvDuplicate>();
+  const remember = (url: string, name: string, position: string, match: CsvDuplicate) => {
     const link = linkKey(url);
-    if (link) byLink.set(link, name);
-    byName.set(nameKey(name, position), name);
+    if (link) byLink.set(link, match);
+    byName.set(nameKey(name, position), match);
   };
-  for (const app of existing) remember(app.url, app.name, app.position ?? "");
+  for (const app of existing) remember(app.url, app.name, app.position ?? "", { company: app.name });
 
-  const duplicates = new Map<number, string>();
+  const duplicates = new Map<number, CsvDuplicate>();
   for (const draft of drafts) {
+    // A row without a company can't be imported: it can't be what a later row repeats.
+    if (!draft.name.trim()) continue;
     const link = linkKey(draft.url);
     // With a link, only the link counts (the same role can be posted twice).
     const match = link ? byLink.get(link) : byName.get(nameKey(draft.name, draft.position));
-    if (match !== undefined) duplicates.set(draft.line, match);
-    else remember(draft.url, draft.name, draft.position);
+    if (match) duplicates.set(draft.line, match);
+    else remember(draft.url, draft.name, draft.position, { company: draft.name.trim(), line: draft.line });
   }
   return duplicates;
 };

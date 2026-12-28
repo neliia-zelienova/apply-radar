@@ -21,6 +21,7 @@ import {
   toDateInputValue,
   type ApplicationStatus,
   type CsvDraft,
+  type CsvDuplicate,
   type CsvField,
   type CsvImport,
 } from "@apply-radar/shared";
@@ -61,8 +62,8 @@ const FIELD_LABELS: Record<CsvField, string> = {
 interface Row {
   draft: CsvDraft;
   include: boolean;
-  /** The company of the application it repeats, when it's already in Blipfer. */
-  duplicateOf?: string;
+  /** What it repeats: an application in Blipfer, or an earlier row of the file. */
+  duplicate?: CsvDuplicate;
   /** Fields the user edited: their guess is no longer highlighted. */
   edited: Partial<Record<CsvField, true>>;
   /** Why the last import of this row failed. */
@@ -82,7 +83,7 @@ const openGuesses = (row: Row) =>
   (Object.entries(row.draft.guessed) as [CsvField, string][]).filter(([field]) => !row.edited[field]);
 
 const needsLook = (row: Row) =>
-  row.include ? openGuesses(row).length > 0 || Object.keys(draftProblems(row.draft)).length > 0 || !!row.failed : !!row.duplicateOf;
+  row.include ? openGuesses(row).length > 0 || Object.keys(draftProblems(row.draft)).length > 0 || !!row.failed : !!row.duplicate;
 
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : "Something went wrong. Try again.";
@@ -143,7 +144,7 @@ const PreviewRow = memo(function PreviewRow({
     title: problems[field] ?? (guessed(field) ? draft.guessed[field] : undefined),
   });
   const moreGuessed = guessed("description") || guessed("notes") || guessed("favorite") || guessed("archived");
-  const moreProblems = !!problems.notes;
+  const moreProblems = !!problems.notes || !!problems.description;
 
   return (
     <li
@@ -164,9 +165,9 @@ const PreviewRow = memo(function PreviewRow({
             ariaLabel={`Import row ${draft.line}`}
           />
           <span className="text-[11px] tabular-nums text-gray-400 dark:text-slate-500">{draft.line}</span>
-          {row.duplicateOf && (
+          {row.duplicate && (
             <span className="text-xs font-medium text-gray-500 lg:hidden dark:text-slate-400">
-              Already in Blipfer
+              {row.duplicate.line ? "Repeated row" : "Already in Blipfer"}
             </span>
           )}
         </div>
@@ -253,11 +254,14 @@ const PreviewRow = memo(function PreviewRow({
       )}
 
       {/* Why: visible right away, not only on hover. */}
-      {(row.duplicateOf || guesses.length > 0 || Object.keys(problems).length > 0 || row.failed) && (
+      {(row.duplicate || guesses.length > 0 || Object.keys(problems).length > 0 || row.failed) && (
         <ul className="mt-2 flex flex-col gap-0.5 text-xs lg:pl-[2.75rem]">
-          {row.duplicateOf && (
+          {row.duplicate && (
             <li className="text-gray-500 dark:text-slate-400">
-              Already in Blipfer ({row.duplicateOf}), so it's not imported. Tick it to import it anyway.
+              {row.duplicate.line
+                ? `Repeats row ${row.duplicate.line} of this file, so it's not imported.`
+                : `Already in Blipfer (${row.duplicate.company}), so it's not imported.`}{" "}
+              Tick it to import it anyway.
             </li>
           )}
           {row.failed && <li className="text-red-600 dark:text-red-400">Not imported: {row.failed}</li>}
@@ -324,7 +328,7 @@ export const ImportCsv = forwardRef<ImportCsvHandle, { onImported: () => void }>
         rows: parsed.drafts.map((draft) => ({
           draft,
           include: !duplicates.has(draft.line),
-          duplicateOf: duplicates.get(draft.line),
+          duplicate: duplicates.get(draft.line),
           edited: {},
         })),
       });
@@ -350,7 +354,10 @@ export const ImportCsv = forwardRef<ImportCsvHandle, { onImported: () => void }>
     setStep({ ...step, name: "importing", done: 0, total: queue.length });
 
     const worker = async () => {
-      for (let row = queue.shift(); row && !stopRef.current; row = queue.shift()) {
+      // Stop is checked before taking a row: a row taken is a row sent.
+      while (!stopRef.current) {
+        const row = queue.shift();
+        if (!row) break;
         try {
           await api.applications.create(draftToInput(row.draft));
         } catch (error) {
@@ -371,6 +378,8 @@ export const ImportCsv = forwardRef<ImportCsvHandle, { onImported: () => void }>
       .filter((row) => !sent.has(row.draft.line) || failures.has(row.draft.line))
       .map((row) => ({ ...row, failed: failures.get(row.draft.line) }));
     if (imported > step.imported) onImported();
+    // Show every row again: a failed row may not be among the ones the filter kept.
+    setToCheck(null);
     setStep(
       rest.some((row) => row.include)
         ? { name: "preview", fileName: step.fileName, file: step.file, rows: rest, imported }
@@ -539,7 +548,7 @@ const Preview = ({
   const importing = step.name === "importing";
   const included = rows.filter((row) => row.include).length;
   const checkCount = rows.filter(needsLook).length;
-  const duplicates = rows.filter((row) => row.duplicateOf).length;
+  const duplicates = rows.filter((row) => row.duplicate).length;
   const shown = useMemo(
     () => (toCheck ? rows.filter((row) => toCheck.has(row.draft.line)) : rows),
     [rows, toCheck],
@@ -591,7 +600,7 @@ const Preview = ({
           <>
             <span className="font-medium text-gray-900 dark:text-slate-100">{plural(included, "row")} to import</span>
             {duplicates > 0 && (
-              <span className="text-gray-500 dark:text-slate-400">{plural(duplicates, "row")} already in Blipfer</span>
+              <span className="text-gray-500 dark:text-slate-400">{plural(duplicates, "duplicate")}</span>
             )}
             {checkCount > 0 && (
               <span className="flex items-center gap-1 text-amber-700 dark:text-amber-300">

@@ -73,6 +73,12 @@ describe("decodeText", () => {
     expect(decodeText(cp1252)).toBe("Société €");
   });
 
+  it("maps every Windows-1252 special byte, whatever the Node version", () => {
+    // Curly quotes, dashes, Œ, Ÿ: the 0x80–0x9F range that ISO-8859-1 lacks.
+    const bytes = new Uint8Array([0x93, 0x51, 0x94, 0x20, 0x96, 0x20, 0x97, 0x20, 0x8c, 0x9f, 0x20, 0x99, 0xff]);
+    expect(decodeText(bytes)).toBe("\u201cQ\u201d \u2013 \u2014 \u0152\u0178 \u2122\u00ff");
+  });
+
   it("reads UTF-16 with a BOM (Excel's Unicode Text)", () => {
     const text = "Company\tStatus\nCafé\tOffer";
     const le = new Uint8Array(2 + text.length * 2);

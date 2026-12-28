@@ -9,6 +9,7 @@ import {
   draftProblems,
   draftToInput,
   findDuplicates,
+  looksLikeLink,
   parseApplicationsCsv,
 } from "./csv";
 
@@ -220,6 +221,12 @@ describe("draftProblems", () => {
     });
   });
 
+  it("refuses a Summary or link longer than the API takes", () => {
+    expect(
+      draftProblems({ ...draft(), description: "x".repeat(1001), url: `https://acme.example/${"a".repeat(2040)}` }),
+    ).toEqual({ description: "Up to 1000 characters.", url: "Up to 2048 characters." });
+  });
+
   it("refuses characters the API refuses, also when typed", () => {
     expect(draftProblems({ ...draft(), name: "A|B", position: "<b>" })).toMatchObject({
       name: expect.stringMatching(/Remove/),
@@ -242,19 +249,64 @@ describe("findDuplicates", () => {
 
   it("finds rows already in Blipfer by link, or by company and position without a link", () => {
     const found = findDuplicates(drafts, [app()]);
-    expect(found.get(2)).toBe("Northwind Labs");
-    expect(found.get(3)).toBe("Northwind Labs");
+    expect(found.get(2)).toEqual({ company: "Northwind Labs" });
+    expect(found.get(3)).toEqual({ company: "Northwind Labs" });
   });
 
   it("finds rows repeated in the file, keeping the first", () => {
     const found = findDuplicates(drafts, []);
     expect(found.has(4)).toBe(false);
-    expect(found.get(5)).toBe("Copperleaf");
+    expect(found.get(5)).toEqual({ company: "Copperleaf", line: 4 });
     expect(found.has(6)).toBe(false);
+  });
+
+  it("a row without a company isn't what a later row repeats", () => {
+    const blank = parse("Company,Position\n,Dev\n,Dev\nAcme,Dev").drafts;
+    expect(findDuplicates(blank, []).size).toBe(0);
   });
 
   it("with a link, a different link is a different job", () => {
     const [d] = parse("Company,Position,Link\nNorthwind Labs,Senior Front-end Engineer,https://northwind.example/other").drafts;
     expect(findDuplicates([d], [app()]).size).toBe(0);
+  });
+});
+
+describe("looksLikeLink", () => {
+  it("accepts what the API's IsUrl accepts", () => {
+    for (const link of [
+      "jobs.example.com/1",
+      "https://boards.greenhouse.io/acme/jobs/1?gh_jid=1",
+      "http://192.168.1.10:8080/x",
+      "https://xn--80ak6aa92e.com/",
+      "https://société.example.fr/emploi",
+      "www.acme.co.uk/careers#apply",
+      "jobs@example.com",
+      "http://1.2.3.4",
+      "https://user:pw@example.com/x",
+      "example.com:8080/jobs",
+    ]) {
+      expect(looksLikeLink(link), link).toBe(true);
+    }
+  });
+
+  // ftp:// is refused here though the API takes it: not a job link.
+  it("refuses what the API refuses", () => {
+    for (const value of [
+      "my_company.com/jobs/1",
+      "1.5",
+      "localhost:3000/jobs",
+      "https://example.c/1",
+      "https://-bad.example/1",
+      "ftp://files.example.com/x",
+      "mailto:jobs@example.com",
+      "acme example.com",
+      "https://",
+      "//example.com/x",
+      "example.com:99999/x",
+      "https://example.com./x",
+      "example.123",
+    ]) {
+      expect(looksLikeLink(value), value).toBe(false);
+    }
   });
 });

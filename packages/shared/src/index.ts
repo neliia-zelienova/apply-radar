@@ -113,6 +113,7 @@ export {
   CSV_LIMITS,
   CSV_MAX_ROWS,
   type CsvDraft,
+  type CsvDuplicate,
   type CsvField,
   type CsvImport,
 } from "./applications/csv";

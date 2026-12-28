@@ -13,6 +13,7 @@ import {
   toDateInputValue,
   type Application,
   type CsvDraft,
+  type CsvDuplicate,
   type CsvField,
   type CsvImport,
 } from "@apply-radar/shared";
@@ -75,8 +76,8 @@ interface Row {
   include: boolean;
   /** Can't be saved as it is (e.g. no company): never ticked. */
   problems: Partial<Record<CsvField, string>>;
-  /** The company of the application it repeats. */
-  duplicateOf?: string;
+  /** What it repeats: an application in Blipfer, or an earlier row of the file. */
+  duplicate?: CsvDuplicate;
   /** Why saving it failed. */
   failed?: string;
 }
@@ -199,9 +200,12 @@ const PreviewRow = ({
               <span className="font-semibold">{FIELD_LABELS[field]}:</span> {reason}
             </li>
           ))}
-          {row.duplicateOf && (
+          {row.duplicate && (
             <li className="text-gray-500 dark:text-slate-400">
-              Already in Blipfer ({row.duplicateOf}), so it's unticked. Tick it to import it anyway.
+              {row.duplicate.line
+                ? `Repeats row ${row.duplicate.line} of this file, so it's unticked.`
+                : `Already in Blipfer (${row.duplicate.company}), so it's unticked.`}{" "}
+              Tick it to import it anyway.
             </li>
           )}
         </ul>
@@ -259,7 +263,7 @@ export const CsvTools = forwardRef<CsvToolsHandle, CsvToolsProps>(function CsvTo
             id: crypto.randomUUID(),
             problems,
             include: Object.keys(problems).length === 0 && !duplicates.has(draft.line),
-            duplicateOf: duplicates.get(draft.line),
+            duplicate: duplicates.get(draft.line),
           };
         }),
       });
@@ -284,7 +288,10 @@ export const CsvTools = forwardRef<CsvToolsHandle, CsvToolsProps>(function CsvTo
     setStep({ ...step, name: "importing", done: 0, total: queue.length });
 
     const worker = async () => {
-      for (let row = queue.shift(); row && !stopRef.current; row = queue.shift()) {
+      // Stop is checked before taking a row: a row taken is a row sent.
+      while (!stopRef.current) {
+        const row = queue.shift();
+        if (!row) break;
         try {
           await create(newApplication(row.draft, row.id));
         } catch (error) {
@@ -440,7 +447,7 @@ const Preview = ({
   const { rows, file } = step;
   const importing = step.name === "importing";
   const blocked = rows.filter((row) => Object.keys(row.problems).length > 0).length;
-  const duplicates = rows.filter((row) => row.duplicateOf && !row.include).length;
+  const duplicates = rows.filter((row) => row.duplicate && !row.include).length;
   const guessed = rows.filter((row) => Object.keys(row.draft.guessed).length > 0).length;
   const read = (Object.entries(file.columns) as [CsvField, string][])
     .map(([field, header]) => (header === FIELD_LABELS[field] ? header : `${FIELD_LABELS[field]} (“${header}”)`))
@@ -484,7 +491,7 @@ const Preview = ({
         ) : (
           <span className="font-medium">{plural(rows.filter((row) => row.include).length, "row")} to import</span>
         )}
-        {duplicates > 0 && <span className="text-gray-500 dark:text-slate-400">{duplicates} already in Blipfer</span>}
+        {duplicates > 0 && <span className="text-gray-500 dark:text-slate-400">{plural(duplicates, "duplicate")}</span>}
         {guessed > 0 && (
           <span className="flex items-center gap-1 text-amber-700 dark:text-amber-300">
             <AlertTriangle className="h-3 w-3" />
