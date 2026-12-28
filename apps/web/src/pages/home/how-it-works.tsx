@@ -1,28 +1,12 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { CalendarClock, Crosshair, ListChecks, MousePointerClick, Sparkles } from "lucide-react";
 import { ApplicationStatus, getStatusLabel } from "@apply-radar/shared";
 import { RadarLogo, STATUS_PILL, useRadarEffects } from "@apply-radar/ui";
 import { StatusIcon } from "../../components/radar/status-icon";
+import { Window } from "./demo-window";
+import { prefersReducedMotion } from "./motion";
 
 const STEP_MS = 6000;
-
-const prefersReducedMotion = () =>
-  typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/** Mock browser window around a demo. */
-const Window = ({ url, children }: { url: string; children: ReactNode }) => (
-  <div className="overflow-hidden rounded-2xl border border-black/10 bg-white shadow-xl shadow-slate-900/10 dark:border-white/10 dark:bg-[#0b1426] dark:shadow-black/40">
-    <div className="flex items-center gap-2 border-b border-black/5 bg-slate-50 px-3 py-2 dark:border-white/10 dark:bg-white/[0.04]">
-      <span className="h-2.5 w-2.5 rounded-full bg-red-400/80" />
-      <span className="h-2.5 w-2.5 rounded-full bg-amber-400/80" />
-      <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/80" />
-      <span className="ml-2 truncate rounded-full bg-black/[0.05] px-3 py-0.5 text-[11px] text-slate-500 dark:bg-white/10 dark:text-slate-400">
-        {url}
-      </span>
-    </div>
-    <div className="relative p-4 sm:p-5">{children}</div>
-  </div>
-);
 
 const Line = ({ width }: { width: string }) => (
   <div className="h-2.5 rounded-full bg-black/[0.06] dark:bg-white/[0.08]" style={{ width }} />

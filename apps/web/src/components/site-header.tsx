@@ -9,18 +9,35 @@ import { ThemeToggle } from "./theme-toggle";
 const NAV = [
   { to: "/", label: "Home" },
   { to: "/extension", label: "Extension" },
+  { to: "/ai-agents", label: "AI agents" },
   { to: "/about", label: "About" },
 ] as const;
 
-const navClass = ({ isActive }: { isActive: boolean }) =>
-  isActive
-    ? "rounded-full px-3.5 py-1.5 text-sm font-semibold bg-teal-500/15 text-teal-800 dark:bg-teal-400/15 dark:text-teal-200"
-    : "rounded-full px-3.5 py-1.5 text-sm font-medium text-slate-600 hover:bg-teal-500/10 hover:text-teal-800 dark:text-slate-300 dark:hover:bg-teal-400/10 dark:hover:text-teal-200";
+const navClass =
+  (extra: string) =>
+  ({ isActive }: { isActive: boolean }) =>
+    `${extra} whitespace-nowrap rounded-full py-1.5 text-sm ${
+      isActive
+        ? "font-semibold bg-teal-500/15 text-teal-800 dark:bg-teal-400/15 dark:text-teal-200"
+        : "font-medium text-slate-600 hover:bg-teal-500/10 hover:text-teal-800 dark:text-slate-300 dark:hover:bg-teal-400/10 dark:hover:text-teal-200"
+    }`;
 
-const Nav = ({ className }: { className: string }) => (
+/**
+ * The page links. `compact` is the row under the brand (phones and tablets):
+ * tighter links, and no "Home" on phones, where the logo is the way home, so
+ * all of them and the sign-in button fit on one line.
+ */
+const Nav = ({ className, compact = false }: { className: string; compact?: boolean }) => (
   <nav aria-label="Main" className={className}>
     {NAV.map(({ to, label }) => (
-      <NavLink key={to} to={to} end className={navClass}>
+      <NavLink
+        key={to}
+        to={to}
+        end
+        className={navClass(
+          compact ? `px-2.5 sm:px-3.5 ${to === "/" ? "hidden sm:inline" : ""}` : "px-3.5",
+        )}
+      >
         {label}
       </NavLink>
     ))}
@@ -46,7 +63,8 @@ const SessionLink = () => {
 
 /**
  * Header of the public pages (and the sign-in page): the dashboard's radar
- * header with page links. On phones the links get their own row.
+ * header with page links. Below lg (phones and tablets) the links get their own
+ * row, so the tagline next to the logo keeps its room.
  */
 export const SiteHeader = () => (
   <AppHeader
@@ -56,17 +74,17 @@ export const SiteHeader = () => (
     wrapBrand={(brand) => <BrandLink>{brand}</BrandLink>}
     right={
       <div className="flex items-center gap-2">
-        <Nav className="hidden items-center gap-1 md:flex" />
+        <Nav className="hidden items-center gap-1 lg:flex" />
         <GetExtensionButton />
         <ThemeToggle />
-        <span className="hidden md:inline-flex">
+        <span className="hidden lg:inline-flex">
           <SessionLink />
         </span>
       </div>
     }
   >
-    <div className="flex items-center justify-between gap-2 md:hidden">
-      <Nav className="-mx-1 flex items-center gap-0.5 overflow-x-auto" />
+    <div className="flex items-center justify-between gap-2 lg:hidden">
+      <Nav compact className="-mx-1 flex items-center gap-0.5 overflow-x-auto" />
       <SessionLink />
     </div>
   </AppHeader>

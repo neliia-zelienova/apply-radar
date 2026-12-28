@@ -6,7 +6,9 @@ import {
   Check,
   Cloud,
   HardDrive,
+  KeyRound,
   LayoutDashboard,
+  MessageSquareText,
   MousePointerClick,
   Puzzle,
   Search,
@@ -20,6 +22,7 @@ import { buttonClasses } from "@apply-radar/ui";
 import { useDocumentTitle } from "../../hooks/use-document-title";
 import { useCanInstallExtension } from "../../hooks/use-extension-store-url";
 import { useSessionContext } from "../../session-context";
+import { AgentDemo } from "./agent-demo";
 import { HowItWorks } from "./how-it-works";
 import { RadarScope } from "./radar-scope";
 
@@ -243,6 +246,54 @@ export const HomePage = () => {
         />
         <div className="mt-10">
           <HowItWorks />
+        </div>
+      </section>
+
+      {/* AI agents */}
+      <section className="mx-auto max-w-6xl px-[18px] py-16">
+        <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+          <div data-radar-avoid className="text-center lg:text-left">
+            <div className="flex flex-wrap items-center justify-center gap-2 lg:justify-start">
+              <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-teal-700 dark:text-teal-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-teal-500 shadow-[0_0_0_3px_rgba(20,184,166,0.2)]" />
+                AI agents
+              </span>
+              <span className="rounded-full bg-teal-500/12 px-2 py-0.5 text-[11px] font-semibold text-teal-800 dark:text-teal-200">
+                Google accounts
+              </span>
+            </div>
+            <h2 className="mt-3 text-3xl font-semibold tracking-tight text-gray-900 sm:text-4xl dark:text-slate-100">
+              Ask your AI agent about your search
+            </h2>
+            <p className="mt-3 text-gray-600 dark:text-slate-400">
+              Connect an AI agent that supports MCP, such as Claude Code, with a token from your
+              dashboard. Then just ask.
+            </p>
+            <ul className="mt-6 flex flex-col gap-3 text-left text-sm text-gray-600 dark:text-slate-300">
+              <li className="flex gap-3">
+                <MessageSquareText className="mt-0.5 h-5 w-5 shrink-0 text-teal-600 dark:text-teal-400" />
+                In plain words: add a job from a link, see what's coming up, move an application
+                to the next stage.
+              </li>
+              <li className="flex gap-3">
+                <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-teal-600 dark:text-teal-400" />
+                Your token, your rules: read only or read and write, and revoke it any time.
+              </li>
+              <li className="flex gap-3">
+                <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-teal-600 dark:text-teal-400" />
+                Nothing gets deleted: the agent can archive an application, never remove it.
+              </li>
+            </ul>
+            <div className="mt-6 flex justify-center lg:justify-start">
+              <Link to="/ai-agents" className={buttonClasses({ variant: "secondary", size: "md" })}>
+                How to connect
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+          </div>
+          <div data-radar-avoid>
+            <AgentDemo />
+          </div>
         </div>
       </section>
 
