@@ -173,6 +173,23 @@ claude mcp add --transport http --scope user blipfer https://blipfer.web.app/api
 Try it locally: start the API, create a token in the local dashboard, then
 `claude mcp add --transport http blipfer-local http://localhost:3010/api/mcp --header "Authorization: Bearer blp_…"`.
 
+### CSV import and export (web dashboard)
+
+Account menu → **Export to CSV** / **Import from CSV** (also "import them from a spreadsheet" in
+the empty list). Both run in the browser on top of the REST API: no endpoint of their own.
+
+- **Export:** the search on screen or every search (adds a "Job search" column), archived ones
+  included. Columns: Company, Position, Status, Applied (`YYYY-MM-DD`), Link, Summary, Notes,
+  Favorite, Archived, Interviews (text, one per line). UTF-8 with a BOM and CRLF, for Excel; cells
+  that start with `=` `+` `-` `@` get a `'` so they don't run as formulas.
+- **Import:** `,` `;` or tab separated; column names are matched loosely ("Employer", "Job title",
+  "Stage", "Date applied", "Job URL"…; see `HEADER_ALIASES` in
+  `packages/shared/src/applications/csv.ts`). Every row is shown for review and editing first:
+  values Blipfer had to guess or change are amber with the reason, rows it can't send are red.
+  Rows already in Blipfer (same link, or same company and position without a link) start
+  unticked. Each ticked row is a `POST /application` in the current search, without an id, so a
+  re-import never overwrites anything. Interviews aren't imported. Up to 1000 rows per file.
+
 ### Extension: store build
 
 `public/manifest.json` lists no hosts. The build adds the two it needs to `host_permissions` in

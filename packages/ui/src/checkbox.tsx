@@ -19,7 +19,7 @@ export const Checkbox: React.FC<CheckboxProps> = ({
       checked={checked}
       onCheckedChange={(val) => onCheckedChange(Boolean(val))}
       aria-label={ariaLabel}
-      className={`h-4 w-4 rounded-sm border border-white/30 data-[state=checked]:bg-teal-500 data-[state=checked]:border-teal-500 flex items-center justify-center ${
+      className={`flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-sm border border-black/30 focus:outline-none focus-visible:ring-4 focus-visible:ring-teal-500/30 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-teal-500 data-[state=checked]:bg-teal-500 dark:border-white/30 ${
         className ?? ""
       }`}
     >
