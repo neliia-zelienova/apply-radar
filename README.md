@@ -115,7 +115,7 @@ deployed if the API deploy failed. **Run workflow** (GitHub Actions → CI) on `
 
 ### Editing the public pages
 
-The text of `/about`, `/extension`, `/privacy` and `/terms` is Markdown in `apps/web/src/content/`
+The text of `/about`, `/extension`, `/ai-agents`, `/privacy` and `/terms` is Markdown in `apps/web/src/content/`
 (one `.md` file per page; titles in `pages.ts`). It's built into the site: edit the file, open a PR,
 and it's live with the next web deploy. Raw HTML in the Markdown is shown as text; links starting
 with `/` stay in the app. A new page is one `.md` file, one entry in `pages.ts` and a route in
@@ -146,6 +146,32 @@ until you review it and press Save.
 End-to-end check (built extension in Chromium, mocked API, local test pages):
 `pnpm --filter apply-radar-extension build && pnpm --filter apply-radar-extension test:e2e`
 (first time: `npx playwright install chromium`).
+
+### AI agents (MCP)
+
+Signed-in users can connect an AI agent (Claude Code or any MCP client) at `POST /api/mcp`
+(`https://blipfer.web.app/api/mcp` in production). The user creates a personal access token in the
+dashboard (account menu → **AI agents**, or the robot button after **Add application** before the first token) and adds the server:
+
+```bash
+claude mcp add --transport http --scope user blipfer https://blipfer.web.app/api/mcp \
+  --header "Authorization: Bearer blp_…"
+```
+
+- **Tokens** (`apps/api/src/api-tokens`): `blp_` + 32 random bytes; only a SHA-256 hash is stored. READ or
+  WRITE, up to 10 per user, with an optional expiry (7, 30, 90 or 365 days; 90 by default in the web app),
+  revoked by deleting the row, deleted with the user. Only a web session can
+  manage them, and they work only on `/api/mcp`.
+- **Endpoint** (`apps/api/src/mcp`): the official MCP SDK in stateless mode with plain JSON responses (no
+  sessions or streams), so it works through Firebase Hosting and on any Cloud Run instance.
+- **Tools:** `list_applications`, `get_application`, `search_summary`, `list_job_searches`, and for WRITE
+  tokens `add_application`, `add_application_from_link` (AI page read, 20 per hour per user),
+  `update_application`, `add_interview`. No delete tools. They call the same services and DTO validation
+  as the REST API.
+- **Limits:** 120 requests per minute per user (per API instance).
+
+Try it locally: start the API, create a token in the local dashboard, then
+`claude mcp add --transport http blipfer-local http://localhost:3010/api/mcp --header "Authorization: Bearer blp_…"`.
 
 ### Extension: store build
 

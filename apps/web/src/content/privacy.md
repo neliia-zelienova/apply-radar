@@ -1,4 +1,4 @@
-_Last updated: 7 December 2026_
+_Last updated: 24 December 2026_
 
 Blipfer (formerly Apply Radar) is a small, free project for keeping track of job applications: a web app and a browser extension. This page explains what data it handles, why, and how you can delete it.
 
@@ -20,6 +20,14 @@ Blipfer (formerly Apply Radar) is a small, free project for keeping track of job
 - **From this page (extension):** the extension reads the job posting in your current tab, in your own browser, to fill in the "Add application" form. Nothing is saved until you press Save.
 - **Add by link (web app):** Blipfer's server opens the public page at the link you give it and reads it the same way.
 - **AI suggestions:** when you are signed in, the page's link, title and visible text are sent to Anthropic's Claude API, to guess missing fields and write a short summary. Under Anthropic's commercial terms, this content isn't used to train their models. Blipfer doesn't keep the page text: only the fields you save.
+
+## AI agents (MCP)
+
+- **Your choice:** you can connect your own AI agent (for example Claude Code) to Blipfer under **AI agents** in the web app's account menu. Nothing is shared with an agent unless you create a token.
+- **What it can do:** with your token, the agent can read your applications, interviews and job searches and, if you allow it, add and change them. It can't delete anything, and it can't see other people's data.
+- **Tokens:** Blipfer stores only a fingerprint (hash) of each token, with its name, access level, expiry date and roughly when it was last used. Revoke a token any time; agents using it stop working immediately.
+- **Your agent's AI service:** what the agent reads is sent to the AI service you use it with (for example Anthropic, for Claude Code), under that service's terms. Blipfer doesn't control what the agent does with it.
+- **Adding from a link:** when an agent adds a job from a link, the page is read the same way as **Add by link** above.
 
 ## Cookies and browser storage
 

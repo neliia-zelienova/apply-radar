@@ -117,6 +117,12 @@ const Shell = ({ radarEffects }: { radarEffects: boolean }) => {
               element={<ContentPage key="extension" slug="extension" />}
             />
             <Route
+              path="ai-agents"
+              element={
+                <ContentPage key="ai-agents" slug="ai-agents" />
+              }
+            />
+            <Route
               path="privacy"
               element={<ContentPage key="privacy" slug="privacy" />}
             />
