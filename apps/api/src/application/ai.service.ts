@@ -90,6 +90,15 @@ const trimmedOrNull = (value: string | null, max: number) => {
   return trimmed ? trimmed : null;
 };
 
+/** Per-request limits, for callers with a tighter deadline than the defaults. */
+export interface AiRequestOptions {
+  /** Default 30 s. */
+  timeoutMs?: number;
+  /** Default 1. */
+  maxRetries?: number;
+  signal?: AbortSignal;
+}
+
 @Injectable()
 export class AiService {
   private readonly logger = new Logger(AiService.name);
@@ -123,17 +132,27 @@ export class AiService {
     schema: T,
     system: string,
     content: string,
+    options: AiRequestOptions = {},
   ): Promise<z.infer<T>> {
     const client = this.getClient();
     const response = await client.messages
-      .parse({
-        model: this.model,
-        max_tokens: 4096,
-        system,
-        messages: [{ role: 'user', content }],
-        output_config: { effort: 'low', format: zodOutputFormat(schema) },
-      })
+      .parse(
+        {
+          model: this.model,
+          max_tokens: 4096,
+          system,
+          messages: [{ role: 'user', content }],
+          output_config: { effort: 'low', format: zodOutputFormat(schema) },
+        },
+        {
+          timeout: options.timeoutMs,
+          maxRetries: options.maxRetries,
+          signal: options.signal,
+        },
+      )
       .catch((error: unknown) => {
+        // Cancelled by the caller (e.g. the client went away): not an AI failure.
+        if (options.signal?.aborted) throw error;
         if (error instanceof Anthropic.APIError) {
           this.logger.error(
             `Anthropic API error ${error.status}: ${error.message}`,
@@ -179,11 +198,14 @@ export class AiService {
   }
 
   /** Job posting page -> tracker fields; null if the page isn't a job posting. */
-  async parseJobPostingPage(page: {
-    url: string;
-    title?: string;
-    text: string;
-  }): Promise<JobPostingFields | null> {
+  async parseJobPostingPage(
+    page: {
+      url: string;
+      title?: string;
+      text: string;
+    },
+    options?: AiRequestOptions,
+  ): Promise<JobPostingFields | null> {
     const escape = (value: string) => value.replace(/"/g, '&quot;');
     // The page can't close the <page> tag early and pose as the user.
     const body = page.text.replace(/<\/page/gi, '&lt;/page');
@@ -192,6 +214,7 @@ export class AiService {
       JOB_POSTING_SCHEMA,
       JOB_POSTING_PROMPT,
       content,
+      options,
     );
     if (!result.isJobPosting) return null;
     return {

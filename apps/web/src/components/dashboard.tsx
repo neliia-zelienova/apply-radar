@@ -34,11 +34,13 @@ import { api } from "../api";
 import type { Profile } from "../hooks/use-session";
 import { AccountMenu } from "./account-menu";
 import { AddByLinkButton } from "./add-by-link";
+import { AiAgentsDialog, ConnectAgentButton } from "./ai-agents";
 import { BrandLink } from "./brand-link";
 import { GetExtensionButton } from "./get-extension-button";
 import { JobSearchMenu } from "./job-search-menu";
 import { searchTitle } from "../utils/job-search-labels";
 import { useJobSearches } from "../hooks/use-job-searches";
+import { useApiTokens } from "../hooks/use-api-tokens";
 import { PHONE_QUERY, useMediaQuery } from "../hooks/use-media-query";
 import { OverviewCard, OverviewMini } from "./overview-card";
 import { SiteFooter } from "./site-footer";
@@ -193,6 +195,8 @@ export const Dashboard = ({
   const toolbarRef = useRef<HTMLDivElement>(null);
 
   const jobSearches = useJobSearches();
+  const apiTokens = useApiTokens();
+  const [aiAgentsOpen, setAiAgentsOpen] = useState(false);
   // The job search shown: null = the current one.
   const [viewingId, setViewingId] = useState<string | null>(null);
   const viewing = viewingId
@@ -353,6 +357,7 @@ export const Dashboard = ({
                 onSaveAvatar={saveAvatar}
                 onSignOut={onSignOut}
                 onDeleteAccount={onDeleteAccount}
+                onOpenAiAgents={() => setAiAgentsOpen(true)}
               />
             </div>
           }
@@ -391,15 +396,19 @@ export const Dashboard = ({
               {!viewing && (
                 <>
                   <AddByLinkButton onCreate={(app) => store.createApplication(app)} />
-                  <ApplicationForm
-                    onSave={(app) => store.createApplication(app)}
-                    triggerComponent={
-                      <Button variant="primary" size="sm">
-                        <Plus className="h-4 w-4" />
-                        Add application
-                      </Button>
-                    }
-                  />
+                  {/* With the AI agent button (and its separator), so they wrap together. */}
+                  <span className="inline-flex items-center gap-2">
+                    <ApplicationForm
+                      onSave={(app) => store.createApplication(app)}
+                      triggerComponent={
+                        <Button variant="primary" size="sm">
+                          <Plus className="h-4 w-4" />
+                          Add application
+                        </Button>
+                      }
+                    />
+                    <ConnectAgentButton tokens={apiTokens.tokens} onClick={() => setAiAgentsOpen(true)} />
+                  </span>
                 </>
               )}
             </div>
@@ -600,6 +609,8 @@ export const Dashboard = ({
           onCancel={() => setAddingFromEmpty(0)}
         />
       )}
+
+      <AiAgentsDialog open={aiAgentsOpen} onOpenChange={setAiAgentsOpen} tokens={apiTokens} />
     </>
   );
 };

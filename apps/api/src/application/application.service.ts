@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -25,6 +26,9 @@ import {
   UserApplicationDbRow,
   UserApplicationResult,
 } from './application.types';
+
+/** Same limit as the DTOs' `notes`. */
+const NOTES_MAX_LENGTH = 500;
 
 @Injectable()
 export class ApplicationService {
@@ -254,11 +258,14 @@ export class ApplicationService {
   /**
    * Updates the given fields. When `interviews` is sent, it replaces the
    * application's interviews (missing ones are deleted). Returns the full application.
+   * `appendNote` adds a line to the notes as they are when the row is locked,
+   * so two notes added at the same time are both kept.
    */
   async update(
     id: string,
     userId: string,
     body: UpdateApplicationDto,
+    { appendNote }: { appendNote?: string } = {},
   ): Promise<Application> {
     await this.assertOwned(id, userId);
     const { interviews, ...fields } = body;
@@ -274,13 +281,25 @@ export class ApplicationService {
       // FOR UPDATE locks the row until commit, so a concurrent update waits and
       // then reads this update's status instead of the same old one.
       const [before] =
-        fields.status !== undefined
-          ? await tx.$queryRaw<{ status: ApplicationStatus }[]>`
-              SELECT status FROM applications WHERE id = ${id} FOR UPDATE`
+        fields.status !== undefined || appendNote
+          ? await tx.$queryRaw<
+              { status: ApplicationStatus; notes: string | null }[]
+            >`
+              SELECT status, notes FROM applications WHERE id = ${id} FOR UPDATE`
           : [];
+      const notes = appendNote
+        ? [(fields.notes ?? before?.notes ?? '').trim(), appendNote.trim()]
+            .filter(Boolean)
+            .join('\n')
+        : fields.notes;
+      if (notes && notes.length > NOTES_MAX_LENGTH) {
+        throw new BadRequestException(
+          `Notes can be up to ${NOTES_MAX_LENGTH} characters; with this line they'd be ${notes.length}. Shorten the note or the existing notes.`,
+        );
+      }
       await tx.applications.update({
         where: { id },
-        data: this.toApplicationData({ ...fields, jobSearchId }),
+        data: this.toApplicationData({ ...fields, notes, jobSearchId }),
       });
       if (
         before &&

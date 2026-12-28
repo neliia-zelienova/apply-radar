@@ -14,13 +14,15 @@ const setup = (apiKey: string | null = 'test-key') => {
     ),
   } as unknown as ConfigService;
   const service = new AiService(config);
-  const parse =
-    vi.fn<
-      (request: {
+  const parse = vi.fn<
+    (
+      request: {
         model: string;
         messages: Array<{ content: string }>;
-      }) => Promise<unknown>
-    >();
+      },
+      options?: { timeout?: number; maxRetries?: number; signal?: AbortSignal },
+    ) => Promise<unknown>
+  >();
   (service as unknown as { client: unknown }).client = {
     messages: { parse },
   };
@@ -83,6 +85,33 @@ describe('AiService.parseJobPostingPage', () => {
       }),
     );
     await expect(service.parseJobPostingPage(page)).resolves.toBeNull();
+  });
+
+  it("passes a caller's timeout, retries and signal to the request", async () => {
+    const { service, parse } = setup();
+    parse.mockResolvedValue(reply({ isJobPosting: false }));
+    const signal = new AbortController().signal;
+    await service.parseJobPostingPage(page, {
+      timeoutMs: 25_000,
+      maxRetries: 0,
+      signal,
+    });
+    expect(parse.mock.calls[0][1]).toEqual({
+      timeout: 25_000,
+      maxRetries: 0,
+      signal,
+    });
+  });
+
+  it("doesn't report a cancelled request as an AI failure", async () => {
+    const { service, parse } = setup();
+    const controller = new AbortController();
+    controller.abort();
+    const cancelled = new Error('Request was aborted.');
+    parse.mockRejectedValue(cancelled);
+    await expect(
+      service.parseJobPostingPage(page, { signal: controller.signal }),
+    ).rejects.toBe(cancelled);
   });
 
   it('keeps page text inside the <page> tag', async () => {

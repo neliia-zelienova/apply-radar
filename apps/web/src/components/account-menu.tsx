@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LogOut, Moon, Palette, Radar, Sun, Trash2 } from "lucide-react";
+import { Bot, LogOut, Moon, Palette, Radar, Sun, Trash2 } from "lucide-react";
 import type { AvatarSettings } from "@apply-radar/shared";
 import {
   AlertDialog,
@@ -31,12 +31,15 @@ export const AccountMenu = ({
   onSaveAvatar,
   onSignOut,
   onDeleteAccount,
+  onOpenAiAgents,
 }: {
   profile: Profile;
   avatar: AvatarSettings;
   onSaveAvatar: (avatar: AvatarSettings) => Promise<void>;
   onSignOut: () => void;
   onDeleteAccount: () => Promise<void>;
+  /** Opens the AI agents dialog (tokens for MCP clients). */
+  onOpenAiAgents: () => void;
 }) => {
   const { theme, toggleTheme } = useThemeContext();
   const radarEffects = useRadarEffects();
@@ -80,6 +83,10 @@ export const AccountMenu = ({
           <DropdownMenuItem className={itemClass} onSelect={() => setPickerOpen(true)}>
             <Palette className="h-4 w-4" />
             Change avatar
+          </DropdownMenuItem>
+          <DropdownMenuItem className={itemClass} onSelect={onOpenAiAgents}>
+            <Bot className="h-4 w-4" />
+            AI agents
           </DropdownMenuItem>
           <DropdownMenuItem className={itemClass} onSelect={() => void toggleTheme()}>
             {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
