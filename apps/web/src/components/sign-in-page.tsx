@@ -2,7 +2,7 @@ import { Check, Loader2 } from "lucide-react";
 import { Button, GoogleIcon, RadarLogo, StatusBanner } from "@apply-radar/ui";
 
 const FEATURES = [
-  "The same applications as in the extension",
+  "Your whole job search on one radar",
   "Synced across all your browsers",
   "Backed up to your account",
 ];
@@ -39,7 +39,7 @@ export const SignInPage = ({
         Sign in to Blipfer
       </h1>
       <p className="mt-2 text-sm text-gray-500 dark:text-slate-400">
-        Use the same Google account as in the extension to see your applications.
+        Already use the extension? Sign in with the same Google account to see your applications here.
       </p>
 
       <ul className="mt-6 flex flex-col gap-2.5 text-left text-sm text-gray-600 dark:text-slate-300">
