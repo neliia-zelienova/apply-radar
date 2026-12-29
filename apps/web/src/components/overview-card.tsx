@@ -30,11 +30,21 @@ const writeOpen = (open: boolean) => {
   }
 };
 
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
 /** Headline numbers for the active (not archived) applications. */
 const useOverviewStats = (applications: Application[]) =>
   useMemo(() => {
+    const now = Date.now();
     const active = applications.filter((a) => !a.archived);
     const count = (status: ApplicationStatus) => active.filter((a) => a.status === status).length;
+    // Saved interviews, whatever the application's status is now. One interview
+    // can belong to several applications: count it once.
+    const scheduled = [
+      ...new Map(active.flatMap((a) => a.interviews ?? []).map((i) => [i.id, i])).values(),
+    ];
+    const upcoming = scheduled.filter((i) => new Date(i.scheduledAt).getTime() > now).length;
+    const passed = scheduled.length - upcoming;
     return {
       total: active.length,
       pending: count(ApplicationStatus.PENDING),
@@ -42,7 +52,8 @@ const useOverviewStats = (applications: Application[]) =>
         (a) =>
           a.status === ApplicationStatus.PENDING && getDaysSince(a.createdAt) >= STALE_AFTER_DAYS,
       ).length,
-      interviews: count(ApplicationStatus.INTERVIEW),
+      upcomingInterviews: upcoming,
+      interviewsHint: `${plural(upcoming, "upcoming interview")}, ${passed} passed`,
       offers: count(ApplicationStatus.OFFERED),
       rejected: count(ApplicationStatus.REJECTED),
     };
@@ -51,11 +62,14 @@ const useOverviewStats = (applications: Application[]) =>
 const Stat = ({
   label,
   value,
+  unit,
   hint,
   accent,
 }: {
   label: string;
   value: number;
+  /** Small word after the number, e.g. "upcoming". */
+  unit?: string;
   hint?: string;
   accent: string;
 }) => (
@@ -68,6 +82,9 @@ const Stat = ({
     </div>
     <div className="mt-0.5 text-2xl font-bold tabular-nums" style={{ color: accent }}>
       {value}
+      {unit && (
+        <span className="ml-1.5 text-xs font-semibold text-gray-400 dark:text-slate-500">{unit}</span>
+      )}
     </div>
   </div>
 );
@@ -221,7 +238,13 @@ export const OverviewCard = ({
             accent="#d97706"
             hint={`Applied ${STALE_AFTER_DAYS}+ days ago with no answer — consider following up`}
           />
-          <Stat label="Interviews" value={stats.interviews} accent="#0d9488" />
+          <Stat
+            label="Interviews"
+            value={stats.upcomingInterviews}
+            unit="upcoming"
+            accent="#0d9488"
+            hint={stats.interviewsHint}
+          />
           <Stat label="Offers" value={stats.offers} accent="#10b981" />
           <Stat label="Rejected" value={stats.rejected} accent="#dc2626" />
         </div>
@@ -289,7 +312,13 @@ export const OverviewMini = ({
     { label: "Total", short: "Total", value: stats.total, accent: "#0d9488" },
     { label: "Waiting", short: "Waiting", value: stats.pending, accent: "#ca8a04" },
     { label: `No reply ${STALE_AFTER_DAYS}d+`, short: "No reply", value: stats.stale, accent: "#d97706" },
-    { label: "Interviews", short: "Interv.", value: stats.interviews, accent: "#0d9488" },
+    {
+      label: "Interviews",
+      short: "Interv.",
+      value: stats.upcomingInterviews,
+      accent: "#0d9488",
+      hint: stats.interviewsHint,
+    },
     { label: "Offers", short: "Offers", value: stats.offers, accent: "#10b981" },
     { label: "Rejected", short: "Rejected", value: stats.rejected, accent: "#dc2626" },
   ];
@@ -307,11 +336,11 @@ export const OverviewMini = ({
     >
       <MiniRadar applications={applications} className="w-12 self-center sm:w-14" />
       <dl className="grid min-w-0 flex-1 grid-cols-3 gap-1.5 lg:grid-cols-6">
-        {items.map(({ label, short, value, accent }) => (
+        {items.map(({ label, short, value, accent, hint }) => (
           // Number above its label, like the full card's tiles.
           <div
             key={label}
-            title={label}
+            title={hint ?? label}
             className="flex min-w-0 flex-col-reverse rounded-lg bg-black/[0.025] px-2 py-1.5 text-left sm:px-2.5 dark:bg-white/[0.04]"
           >
             <dt className="truncate text-[10px] font-semibold uppercase leading-tight text-gray-400 sm:tracking-wider dark:text-slate-500">
@@ -329,8 +358,8 @@ export const OverviewMini = ({
         <CalendarClock className="h-4 w-4 shrink-0" />
         <div className="min-w-0 leading-tight">
           <div className="text-xs font-semibold">
-            {upcoming.length
-              ? `${upcoming.length} upcoming interview${upcoming.length === 1 ? "" : "s"}`
+            {stats.upcomingInterviews
+              ? plural(stats.upcomingInterviews, "upcoming interview")
               : "No interviews coming up"}
           </div>
           {upcoming[0] && (
