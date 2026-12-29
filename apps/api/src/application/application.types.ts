@@ -9,8 +9,11 @@ export interface ApplicationDbRow extends Omit<
 > {
   _count: { interviews: number };
   interviews?: Array<{ interview: Interview }>;
-  /** Only `toStatus`, for reachedStatus. Absent in older test rows. */
-  statusChanges?: Array<{ toStatus: Application['status'] }>;
+  /** For reachedStatus. Absent in older test rows. */
+  statusChanges?: Array<{
+    fromStatus: Application['status'] | null;
+    toStatus: Application['status'];
+  }>;
 }
 
 /** Raw Prisma join row before flattening. */

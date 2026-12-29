@@ -29,6 +29,17 @@ describe('reachedStatus', () => {
     expect(reachedStatus('PENDING', [], 1)).toBe('INTERVIEW');
   });
 
+  it('reads where a change came from (data older than the history)', () => {
+    // Created before the history existed, then rejected from Interview.
+    expect(
+      reachedStatus(
+        'REJECTED',
+        [{ fromStatus: 'INTERVIEW', toStatus: 'REJECTED' }],
+        0,
+      ),
+    ).toBe('INTERVIEW');
+  });
+
   it('is Applied for a rejection straight after applying', () => {
     expect(reachedStatus('REJECTED', [{ toStatus: 'REJECTED' }], 0)).toBe(
       'PENDING',

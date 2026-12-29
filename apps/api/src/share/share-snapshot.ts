@@ -65,7 +65,12 @@ export interface SnapshotApplication {
   status: ShareStatus;
   createdAt: Date;
   archived: boolean;
-  statusChanges: { toStatus: ShareStatus; changedAt: Date }[];
+  statusChanges: {
+    toStatus: ShareStatus;
+    /** Absent in tests; null for the first row. */
+    fromStatus?: ShareStatus | null;
+    changedAt: Date;
+  }[];
   /** Interviews saved for it. */
   interviewCount: number;
 }
@@ -181,6 +186,7 @@ export const snapshotFingerprint = (
       app.statusChanges.some((c) => c.toStatus === 'INTERVIEW'),
       app.statusChanges.some((c) => c.toStatus === 'OFFERED'),
       app.interviewCount > 0,
+      stage(app),
     ])
     .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
   const data = {

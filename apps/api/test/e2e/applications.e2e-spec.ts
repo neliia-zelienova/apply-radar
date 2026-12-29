@@ -425,5 +425,18 @@ describe('Applications API (e2e)', () => {
         Zalando: 'PENDING',
       });
     });
+
+    it('remembers Interview for data older than the history', async () => {
+      const app = await create(ann, { name: 'Contoso', status: 'INTERVIEW' });
+      // As if created before the history table existed.
+      await e2e.prisma.applicationStatusChanges.deleteMany({
+        where: { applicationId: app.id },
+      });
+      const rejected = await patch(app.id, { status: 'REJECTED' });
+      expect(rejected.body).toMatchObject({
+        status: 'REJECTED',
+        reachedStatus: 'INTERVIEW',
+      });
+    });
   });
 });

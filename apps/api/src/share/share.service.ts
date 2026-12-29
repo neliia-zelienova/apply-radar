@@ -223,7 +223,9 @@ export class ShareService {
         status: true,
         createdAt: true,
         archived: true,
-        statusChanges: { select: { toStatus: true, changedAt: true } },
+        statusChanges: {
+          select: { fromStatus: true, toStatus: true, changedAt: true },
+        },
         _count: { select: { interviews: true } },
       },
     });

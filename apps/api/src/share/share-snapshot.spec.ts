@@ -155,12 +155,25 @@ describe('buildSnapshot', () => {
       }),
       // Rejected right after applying: the outer edge, as before.
       app({ id: 'd', status: 'REJECTED' }),
+      // Older than the history: only a "from Interview" row.
+      app({
+        id: 'f',
+        status: 'REJECTED',
+        statusChanges: [
+          {
+            fromStatus: 'INTERVIEW',
+            toStatus: 'REJECTED',
+            changedAt: daysAgo(1),
+          },
+        ],
+      }),
       // Interviews saved while still Applied.
       app({ id: 'e', status: 'PENDING', interviewCount: 1 }),
     ];
     const s = buildSnapshot(running, apps, { theme: 'light' }, now);
-    expect(s).toMatchObject({ applications: 5, interviews: 4, offers: 1 });
+    expect(s).toMatchObject({ applications: 6, interviews: 5, offers: 1 });
     expect(s.blips.map((b) => b.r ?? null).sort()).toEqual([
+      'INTERVIEW',
       'INTERVIEW',
       'INTERVIEW',
       'OFFERED',
