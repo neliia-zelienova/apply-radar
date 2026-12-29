@@ -98,8 +98,17 @@ export const cleanText = (value: string | null | undefined, max: number) => {
   return chars.length > max ? chars.slice(0, max).join('').trimEnd() : text;
 };
 
+/**
+ * The stage an application counts at. Only a rejection keeps the history's
+ * furthest stage; any other application counts at its status now (plus
+ * Interview if it has interviews saved), so moving it back fixes a mistake.
+ */
 const stage = (app: SnapshotApplication) =>
-  reachedStatus(app.status, app.statusChanges, app.interviewCount);
+  reachedStatus(
+    app.status,
+    app.status === 'REJECTED' ? app.statusChanges : [],
+    app.interviewCount,
+  );
 
 /** When an application got its offer (its latest change to Offered), for picking the newest offer. */
 const offeredAt = (app: SnapshotApplication) =>

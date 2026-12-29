@@ -186,6 +186,47 @@ describe('buildSnapshot', () => {
     );
   });
 
+  it('counts an application that went back at its status now', () => {
+    const apps = [
+      // Set to Interview by mistake, then back to Applied.
+      app({
+        id: 'a',
+        status: 'PENDING',
+        statusChanges: [
+          { toStatus: 'PENDING', changedAt: daysAgo(9) },
+          { toStatus: 'INTERVIEW', changedAt: daysAgo(5) },
+          {
+            fromStatus: 'INTERVIEW',
+            toStatus: 'PENDING',
+            changedAt: daysAgo(5),
+          },
+        ],
+      }),
+      // An offer taken back: an interview again, not an offer.
+      app({
+        id: 'b',
+        name: 'Taken Back Ltd',
+        status: 'INTERVIEW',
+        statusChanges: [
+          { toStatus: 'OFFERED', changedAt: daysAgo(4) },
+          {
+            fromStatus: 'OFFERED',
+            toStatus: 'INTERVIEW',
+            changedAt: daysAgo(4),
+          },
+        ],
+      }),
+    ];
+    const s = buildSnapshot(
+      running,
+      apps,
+      { theme: 'light', showOfferCompany: true },
+      now,
+    );
+    expect(s).toMatchObject({ applications: 2, interviews: 1, offers: 0 });
+    expect(s.offerCompany).toBeNull();
+  });
+
   it("names the newest offer's company only when asked", () => {
     const apps = [
       app({
