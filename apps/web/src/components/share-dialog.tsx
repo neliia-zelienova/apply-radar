@@ -71,7 +71,8 @@ const errorText = (e: unknown, fallback: string) =>
 
 /** "Copy" that says "Copied" for a moment. */
 /**
- * An icon-only copy button with a tooltip. If the browser won't let us write
+ * An icon-only copy button with a tooltip, sat inside the field it copies
+ * (the field keeps room for it on the right). If the browser won't let us write
  * to the clipboard, it selects the text in `target` so the user can copy it.
  */
 const CopyButton = ({ text, label, target }: { text: string; label: string; target: string }) => {
@@ -101,7 +102,7 @@ const CopyButton = ({ text, label, target }: { text: string; label: string; targ
                 setTimeout(() => setState("idle"), 4000);
               }
             }}
-            className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-black/[0.06] text-gray-700 transition-colors hover:bg-black/[0.1] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-black/10 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/[0.16] dark:focus-visible:ring-white/15"
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-black/[0.07] hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-slate-100"
           >
             {state === "copied" ? (
               <Check className="h-4 w-4 text-teal-600 dark:text-teal-300" />
@@ -493,32 +494,37 @@ export const ShareDialog = ({
                         </StatusBanner>
                       )}
 
-                      <div className="flex items-center gap-2">
+                      {/* The copy button sits inside the field, in room kept free on the right. */}
+                      <div className="relative">
                         <Input
                           id="share-link-url"
                           aria-label="Public link"
                           readOnly
                           value={link.url}
                           onFocus={(event) => event.currentTarget.select()}
-                          className="min-w-0 flex-1"
+                          className="pr-11!"
                         />
-                        <CopyButton text={link.url} label="Copy link" target="share-link-url" />
+                        <span className="absolute top-1 right-1">
+                          <CopyButton text={link.url} label="Copy link" target="share-link-url" />
+                        </span>
                       </div>
 
                       <div className="flex flex-col gap-1.5">
                         <label htmlFor="share-post-text" className="text-sm font-medium text-gray-700 dark:text-slate-300">
                           Post text
                         </label>
-                        <div className="flex items-start gap-2">
+                        <div className="relative">
                           <Textarea
                             id="share-post-text"
                             rows={3}
                             maxLength={250}
                             value={postText}
                             onChange={(event) => setPostText(event.target.value)}
-                            className="min-w-0 flex-1"
+                            className="pr-11!"
                           />
-                          <CopyButton text={postText} label="Copy post text" target="share-post-text" />
+                          <span className="absolute top-1.5 right-1.5">
+                            <CopyButton text={postText} label="Copy post text" target="share-post-text" />
+                          </span>
                         </div>
                         <span className="text-xs text-gray-500 dark:text-slate-400">
                           X and Threads add it to the post. LinkedIn takes only the link: paste the text yourself.
