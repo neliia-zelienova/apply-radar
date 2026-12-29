@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { reachedStatus } from '../application/reached-status';
 
 /*
  * What a shared radar shows. Built on the server from the user's data, then
@@ -30,9 +31,9 @@ export interface ShareSnapshot {
   ended: boolean;
   outcome: ShareOutcome | null;
   applications: number;
-  /** Applications that ever reached an interview (or an offer). */
+  /** Applications that reached an interview (or an offer), rejected ones included. */
   interviews: number;
-  /** Applications that ever reached an offer. */
+  /** Applications that reached an offer. */
   offers: number;
   /** One per application on the radar. */
   blips: ShareBlip[];
@@ -44,6 +45,11 @@ export interface ShareBlip {
   s: ShareStatus;
   /** Days since applying, at asOf. */
   d: number;
+  /**
+   * Rejected after an interview or an offer: that stage's ring (the dot stays
+   * red). Absent otherwise.
+   */
+  r?: 'INTERVIEW' | 'OFFERED';
 }
 
 export interface SnapshotSearch {
@@ -60,6 +66,8 @@ export interface SnapshotApplication {
   createdAt: Date;
   archived: boolean;
   statusChanges: { toStatus: ShareStatus; changedAt: Date }[];
+  /** Interviews saved for it. */
+  interviewCount: number;
 }
 
 export interface ShareOptions {
@@ -85,9 +93,8 @@ export const cleanText = (value: string | null | undefined, max: number) => {
   return chars.length > max ? chars.slice(0, max).join('').trimEnd() : text;
 };
 
-const reached = (app: SnapshotApplication, statuses: ShareStatus[]) =>
-  statuses.includes(app.status) ||
-  app.statusChanges.some((change) => statuses.includes(change.toStatus));
+const stage = (app: SnapshotApplication) =>
+  reachedStatus(app.status, app.statusChanges, app.interviewCount);
 
 /** When an application got its offer (its latest change to Offered), for picking the newest offer. */
 const offeredAt = (app: SnapshotApplication) =>
@@ -116,15 +123,18 @@ export const buildSnapshot = (
   const days = Math.max(1, Math.floor((asOf.getTime() - start) / DAY_MS));
 
   const blips = apps
-    .map(
-      (app): ShareBlip => ({
+    .map((app): ShareBlip => {
+      const reached = stage(app);
+      return {
         s: app.status,
         d: Math.max(
           0,
           Math.floor((asOf.getTime() - app.createdAt.getTime()) / DAY_MS),
         ),
-      }),
-    )
+        ...(app.status === 'REJECTED' &&
+          reached !== 'PENDING' && { r: reached }),
+      };
+    })
     .sort((a, b) => a.d - b.d || a.s.localeCompare(b.s));
 
   const offered = apps
@@ -143,9 +153,8 @@ export const buildSnapshot = (
     ended: search.endedAt !== null,
     outcome: search.outcome,
     applications: apps.length,
-    interviews: apps.filter((app) => reached(app, ['INTERVIEW', 'OFFERED']))
-      .length,
-    offers: apps.filter((app) => reached(app, ['OFFERED'])).length,
+    interviews: apps.filter((app) => stage(app) !== 'PENDING').length,
+    offers: apps.filter((app) => stage(app) === 'OFFERED').length,
     blips,
     displayName: cleanText(options.displayName, DISPLAY_NAME_MAX) || null,
     offerCompany,
@@ -171,6 +180,7 @@ export const snapshotFingerprint = (
       app.archived,
       app.statusChanges.some((c) => c.toStatus === 'INTERVIEW'),
       app.statusChanges.some((c) => c.toStatus === 'OFFERED'),
+      app.interviewCount > 0,
     ])
     .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
   const data = {
@@ -222,9 +232,15 @@ export const parseSnapshot = (raw: unknown): ShareSnapshot | null => {
     offers: count(r.offers),
     blips: blips.flatMap((b: unknown) => {
       const blip = (b ?? {}) as Record<string, unknown>;
-      return STATUSES.includes(blip.s as ShareStatus)
-        ? [{ s: blip.s as ShareStatus, d: count(blip.d) }]
-        : [];
+      if (!STATUSES.includes(blip.s as ShareStatus)) return [];
+      const out: ShareBlip = { s: blip.s as ShareStatus, d: count(blip.d) };
+      if (
+        blip.s === 'REJECTED' &&
+        (blip.r === 'INTERVIEW' || blip.r === 'OFFERED')
+      ) {
+        out.r = blip.r;
+      }
+      return [out];
     }),
     displayName:
       typeof r.displayName === 'string'

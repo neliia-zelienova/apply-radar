@@ -383,8 +383,10 @@ describe('ApplicationService reads and AI parsing', () => {
     url: '',
     notes: '',
     archived: false,
+    status: 'REJECTED',
     _count: { interviews: 1 },
     interviews: [{ interview: { id: IV_ID, name: 'Screening' } }],
+    statusChanges: [{ toStatus: 'PENDING' }, { toStatus: 'REJECTED' }],
   };
 
   /** Service with a real PaginationService and the given Prisma/AI fakes. */
@@ -423,16 +425,19 @@ describe('ApplicationService reads and AI parsing', () => {
       );
     });
 
-    it('flattens interviews and adds interviewCount', async () => {
+    it('flattens interviews and adds interviewCount and reachedStatus', async () => {
       const { service, prisma } = setup();
       prisma.userApplications.findUnique.mockResolvedValue({
         application: ROW,
       });
-      const { _count, interviews, ...rest } = ROW;
+      const { _count, interviews, statusChanges, ...rest } = ROW;
       void _count;
+      void statusChanges;
       await expect(service.findOne(APP_ID, 'user-1')).resolves.toEqual({
         ...rest,
         interviewCount: 1,
+        // Rejected, but an interview is saved: it got to Interview.
+        reachedStatus: 'INTERVIEW',
         interviews: interviews.map((i) => i.interview),
       });
       expect(prisma.userApplications.findUnique).toHaveBeenCalledWith(
@@ -476,9 +481,14 @@ describe('ApplicationService reads and AI parsing', () => {
       expect(result.data[0]).toMatchObject({
         userId: 'user-1',
         applicationId: APP_ID,
-        application: { id: APP_ID, interviewCount: 1 },
+        application: {
+          id: APP_ID,
+          interviewCount: 1,
+          reachedStatus: 'INTERVIEW',
+        },
       });
       expect(result.data[0].application).not.toHaveProperty('interviews');
+      expect(result.data[0].application).not.toHaveProperty('statusChanges');
       expect(result.meta.total).toBe(1);
     });
 

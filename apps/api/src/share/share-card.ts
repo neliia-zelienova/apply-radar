@@ -282,6 +282,7 @@ const radarSvg = (
   const items = snapshot.blips.map((blip, i) => ({
     id: `b${String(i).padStart(4, '0')}`,
     status: blip.s,
+    ring: blip.r,
     daysAgo: blip.d,
   }));
   const positions = layoutBlips(items, BLIP_GAP);

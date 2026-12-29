@@ -1,3 +1,4 @@
+import { reachedStatus } from './reached-status';
 import {
   BadRequestException,
   ConflictException,
@@ -181,6 +182,7 @@ export class ApplicationService {
                   interviews: true,
                 },
               },
+              statusChanges: { select: { toStatus: true } },
             },
           },
         },
@@ -189,11 +191,17 @@ export class ApplicationService {
         defaultSortBy: 'createdAt',
         defaultSortOrder: 'desc',
         transform: (userApp: UserApplicationDbRow): UserApplicationResult => {
-          const { _count, interviews, ...rest } = userApp.application;
+          const { _count, interviews, statusChanges, ...rest } =
+            userApp.application;
 
           const application: ApplicationResult = {
             ...rest,
             interviewCount: _count.interviews,
+            reachedStatus: reachedStatus(
+              rest.status,
+              statusChanges ?? [],
+              _count.interviews,
+            ),
             ...(includeInterviews && {
               interviews: (interviews ?? []).map(
                 (appInterview) => appInterview.interview,
@@ -233,6 +241,7 @@ export class ApplicationService {
                 interviews: true,
               },
             },
+            statusChanges: { select: { toStatus: true } },
           },
         },
       },
@@ -245,10 +254,16 @@ export class ApplicationService {
     }
 
     // Flatten the nested interview structure and add interviewCount
-    const { _count, interviews, ...rest } = userApplication.application;
+    const { _count, interviews, statusChanges, ...rest } =
+      userApplication.application;
     const application: Application = {
       ...rest,
       interviewCount: _count.interviews,
+      reachedStatus: reachedStatus(
+        rest.status,
+        statusChanges ?? [],
+        _count.interviews,
+      ),
       interviews: interviews.map((appInterview) => appInterview.interview),
     };
 

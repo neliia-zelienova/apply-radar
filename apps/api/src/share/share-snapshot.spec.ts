@@ -24,6 +24,7 @@ const app = (
   createdAt: daysAgo(3),
   archived: false,
   statusChanges: [],
+  interviewCount: 0,
   ...over,
 });
 
@@ -126,6 +127,52 @@ describe('buildSnapshot', () => {
     expect(Object.keys(s.blips[0]).sort()).toEqual(['d', 's']);
   });
 
+  it('counts and rings a rejection at the stage it got to', () => {
+    const apps = [
+      // Rejected after an interview: an interview, on the interview ring.
+      app({
+        id: 'a',
+        status: 'REJECTED',
+        statusChanges: [
+          { toStatus: 'PENDING', changedAt: daysAgo(9) },
+          { toStatus: 'INTERVIEW', changedAt: daysAgo(5) },
+          { toStatus: 'REJECTED', changedAt: daysAgo(1) },
+        ],
+      }),
+      // Interviews saved, but the status went straight to Rejected (older
+      // data, imports): still an interview.
+      app({
+        id: 'b',
+        status: 'REJECTED',
+        statusChanges: [{ toStatus: 'REJECTED', changedAt: daysAgo(3) }],
+        interviewCount: 2,
+      }),
+      // Turned down after an offer.
+      app({
+        id: 'c',
+        status: 'REJECTED',
+        statusChanges: [{ toStatus: 'OFFERED', changedAt: daysAgo(2) }],
+      }),
+      // Rejected right after applying: the outer edge, as before.
+      app({ id: 'd', status: 'REJECTED' }),
+      // Interviews saved while still Applied.
+      app({ id: 'e', status: 'PENDING', interviewCount: 1 }),
+    ];
+    const s = buildSnapshot(running, apps, { theme: 'light' }, now);
+    expect(s).toMatchObject({ applications: 5, interviews: 4, offers: 1 });
+    expect(s.blips.map((b) => b.r ?? null).sort()).toEqual([
+      'INTERVIEW',
+      'INTERVIEW',
+      'OFFERED',
+      null,
+      null,
+    ]);
+    // Only rejected blips get a ring of their own.
+    expect(s.blips.filter((b) => b.r).every((b) => b.s === 'REJECTED')).toBe(
+      true,
+    );
+  });
+
   it("names the newest offer's company only when asked", () => {
     const apps = [
       app({
@@ -210,6 +257,7 @@ describe('snapshotFingerprint', () => {
     expect(fp([apps[0]])).not.toBe(base);
     expect(fp([apps[0], { ...apps[1], status: 'OFFERED' }])).not.toBe(base);
     expect(fp([apps[0], { ...apps[1], archived: true }])).not.toBe(base);
+    expect(fp([apps[0], { ...apps[1], interviewCount: 1 }])).not.toBe(base);
   });
 
   it('changes with the options and when the search ends', () => {
@@ -243,11 +291,19 @@ describe('parseSnapshot', () => {
       blips: [
         { s: 'PENDING', d: 2, name: 'Leak' },
         { s: 'NOPE', d: 1 },
+        { s: 'PENDING', d: 3, r: 'INTERVIEW' },
+        { s: 'REJECTED', d: 4, r: 'OFFERED' },
+        { s: 'REJECTED', d: 5, r: 'NOPE' },
       ],
       offers: -3,
     });
     expect(tampered).not.toHaveProperty('extra');
-    expect(tampered?.blips).toEqual([{ s: 'PENDING', d: 2 }]);
+    expect(tampered?.blips).toEqual([
+      { s: 'PENDING', d: 2 },
+      { s: 'PENDING', d: 3 },
+      { s: 'REJECTED', d: 4, r: 'OFFERED' },
+      { s: 'REJECTED', d: 5 },
+    ]);
     expect(tampered?.offers).toBe(0);
     expect(parseSnapshot({ v: 2 })).toBeNull();
     expect(parseSnapshot(null)).toBeNull();

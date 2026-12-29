@@ -15,7 +15,13 @@ export {
   isApplicationStatus,
   type Application,
   type Interview,
+  type ReachedStatus,
 } from "./types/application";
+export {
+  furthestStage,
+  keepFurthestStage,
+  radarRing,
+} from "./applications/stage";
 export {
   CURRENT_JOB_SEARCH,
   JobSearchOutcome,

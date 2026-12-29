@@ -59,6 +59,8 @@ const hash01 = (value: string) => {
 export interface LayoutItem {
   id: string;
   status: ShareStatus;
+  /** The ring, when not the status's own: a rejected application stays where it got to. */
+  ring?: ShareStatus;
   daysAgo: number;
 }
 
@@ -90,7 +92,7 @@ export const layoutBlips = (
     a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
   );
   const points = sorted.map((item) => {
-    const [inner, outer] = STATUS_BAND[item.status];
+    const [inner, outer] = STATUS_BAND[item.ring ?? item.status];
     const pad = (outer - inner) * 0.12;
     const lo = inner + pad;
     const hi = outer - pad;

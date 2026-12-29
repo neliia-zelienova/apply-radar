@@ -208,7 +208,7 @@ export class ShareService {
         `Job search with ID ${jobSearchId} not found`,
       );
     }
-    const applications = await this.prisma.applications.findMany({
+    const rows = await this.prisma.applications.findMany({
       where: {
         userApplications: { some: { userId } },
         // Applications without a search are shown as the current one's.
@@ -224,12 +224,17 @@ export class ShareService {
         createdAt: true,
         archived: true,
         statusChanges: { select: { toStatus: true, changedAt: true } },
+        _count: { select: { interviews: true } },
       },
     });
-    const snapshot = buildSnapshot(search, applications, options, new Date());
+    const apps = rows.map(({ _count, ...app }) => ({
+      ...app,
+      interviewCount: _count.interviews,
+    }));
+    const snapshot = buildSnapshot(search, apps, options, new Date());
     return {
       snapshot,
-      fingerprint: snapshotFingerprint(search, applications, snapshot),
+      fingerprint: snapshotFingerprint(search, apps, snapshot),
     };
   }
 }
