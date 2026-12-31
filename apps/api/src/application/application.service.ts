@@ -182,7 +182,11 @@ export class ApplicationService {
                   interviews: true,
                 },
               },
-              statusChanges: { select: { fromStatus: true, toStatus: true } },
+              statusChanges: {
+                select: { fromStatus: true, toStatus: true },
+                // Oldest first: reachedStatus reads the latest rejection.
+                orderBy: { changedAt: 'asc' },
+              },
             },
           },
         },
@@ -241,7 +245,11 @@ export class ApplicationService {
                 interviews: true,
               },
             },
-            statusChanges: { select: { fromStatus: true, toStatus: true } },
+            statusChanges: {
+              select: { fromStatus: true, toStatus: true },
+              // Oldest first: reachedStatus reads the latest rejection.
+              orderBy: { changedAt: 'asc' },
+            },
           },
         },
       },

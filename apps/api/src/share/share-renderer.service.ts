@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { join } from 'node:path';
 import { Resvg } from '@resvg/resvg-js';
 import { renderCardSvg, type CardOptions } from './share-card';
@@ -14,31 +14,46 @@ export const FONT_FILES = [
   join(__dirname, 'fonts', 'Roboto_700Bold.ttf'),
 ];
 
-/** Rendered link previews kept in memory (a shared post can be fetched many times). */
-const CACHE_SIZE = 100;
+/**
+ * Rendered pictures kept in memory: public links (a shared post can be
+ * fetched many times) and owners' previews (switching options back and forth).
+ */
+const CACHE_SIZE = 200;
 
 /** Turns the share card into a PNG. */
 @Injectable()
 export class ShareRenderer {
   private readonly cache = new Map<string, Buffer>();
+  private readonly logger = new Logger(ShareRenderer.name);
 
   png(snapshot: ShareSnapshot, options: CardOptions): Buffer {
-    const svg = renderCardSvg(snapshot, options);
-    const resvg = new Resvg(svg, {
-      font: {
-        fontFiles: FONT_FILES,
-        loadSystemFonts: false,
-        defaultFontFamily: 'Roboto',
-      },
-    });
-    return resvg.render().asPng();
+    try {
+      const svg = renderCardSvg(snapshot, options);
+      const resvg = new Resvg(svg, {
+        font: {
+          fontFiles: FONT_FILES,
+          loadSystemFonts: false,
+          defaultFontFamily: 'Roboto',
+        },
+      });
+      return resvg.render().asPng();
+    } catch (error) {
+      // Text is cleaned before it gets here (cleanText), so this is a bug.
+      this.logger.error(`Couldn't draw a share picture: ${String(error)}`);
+      throw error;
+    }
   }
 
-  /** Like png(), remembering the result under `key` (e.g. a share's code). */
+  /**
+   * Like png(), remembering the result under `key` (e.g. a share's code).
+   * `beforeRender` runs only when it isn't remembered (e.g. a rate limit
+   * that throws); failures are never remembered.
+   */
   cachedPng(
     key: string,
     snapshot: ShareSnapshot,
     options: CardOptions,
+    beforeRender?: () => void,
   ): Buffer {
     const cacheKey = `${key}:${options.format}:${options.theme}:${options.siteLabel}`;
     const hit = this.cache.get(cacheKey);
@@ -48,6 +63,7 @@ export class ShareRenderer {
       this.cache.set(cacheKey, hit);
       return hit;
     }
+    beforeRender?.();
     const png = this.png(snapshot, options);
     this.cache.set(cacheKey, png);
     if (this.cache.size > CACHE_SIZE) {

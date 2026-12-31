@@ -5,6 +5,7 @@ import {
   HttpStatus,
   Injectable,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { Request } from 'express';
 
 /** Requests per minute per visitor on the public share pages (per API instance). */
@@ -14,10 +15,34 @@ const WINDOW_MS = 60_000;
 const MAX_TRACKED = 10_000;
 
 /**
- * Rate limit for the public /r/ pages, per visitor. Requests come through
- * Firebase Hosting and Google's load balancer, so the visitor's address is
- * the first entry of X-Forwarded-For (it can be faked, so this only slows
- * down casual abuse; rendered pictures are cached anyway).
+ * Which X-Forwarded-For entry is the visitor. Each proxy appends the address
+ * it got the request from, so the visitor's own entry sits a fixed number of
+ * places from the end; anything before it can be made up by the client.
+ *
+ * TRUSTED_PROXY_HOPS: how many proxies append (the visitor is that many
+ * places from the end; e.g. 2 for Firebase Hosting in front of Cloud Run,
+ * to be confirmed in a request log). Unset or 0: the first entry, which a
+ * client can fake.
+ */
+export const visitorAddress = (
+  forwarded: string | string[] | undefined,
+  hops: number,
+): string | undefined => {
+  const entries = (Array.isArray(forwarded) ? forwarded.join(',') : forwarded)
+    ?.split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  if (!entries?.length) return undefined;
+  // Fewer entries than proxies: not through the expected chain; the first is all there is.
+  return hops > 0 && entries.length >= hops
+    ? entries[entries.length - hops]
+    : entries[0];
+};
+
+/**
+ * Rate limit for the public /r/ pages, per visitor (per API instance), by the
+ * X-Forwarded-For entry chosen with TRUSTED_PROXY_HOPS (see visitorAddress).
+ * Rendered pictures are cached, so this mostly keeps page scrapers in check.
  */
 @Injectable()
 export class PublicRateLimitGuard implements CanActivate {
@@ -25,6 +50,12 @@ export class PublicRateLimitGuard implements CanActivate {
     string,
     { start: number; count: number }
   >();
+  private readonly hops: number;
+
+  constructor(config: ConfigService) {
+    const hops = Number(config.get<string>('TRUSTED_PROXY_HOPS') ?? 0);
+    this.hops = Number.isInteger(hops) && hops > 0 ? hops : 0;
+  }
 
   canActivate(context: ExecutionContext): boolean {
     const request = context.switchToHttp().getRequest<Request>();
@@ -51,10 +82,10 @@ export class PublicRateLimitGuard implements CanActivate {
   }
 
   private visitor(request: Request): string {
-    const forwarded = request.headers['x-forwarded-for'];
-    const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded)
-      ?.split(',')[0]
-      ?.trim();
-    return first || request.ip || 'unknown';
+    return (
+      visitorAddress(request.headers['x-forwarded-for'], this.hops) ||
+      request.ip ||
+      'unknown'
+    );
   }
 }

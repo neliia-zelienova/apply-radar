@@ -29,7 +29,9 @@ export const PAGE_HEADERS: Record<string, string> = {
 /** Headers for the link preview picture: cached for a few minutes (posts fetch it a lot). */
 export const IMAGE_HEADERS: Record<string, string> = {
   'Content-Type': 'image/png',
-  'Cache-Control': 'public, max-age=300',
+  // Not `public`: a CDN would keep serving it after the owner stops sharing.
+  // Link preview crawlers keep their own copy anyway.
+  'Cache-Control': 'private, max-age=300',
   'X-Robots-Tag': 'noindex',
   'X-Content-Type-Options': 'nosniff',
 };

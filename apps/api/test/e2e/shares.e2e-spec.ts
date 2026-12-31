@@ -141,7 +141,7 @@ describe('Sharing a job search (e2e)', () => {
       .parse(binary)
       .expect(200);
     expect(image.headers['content-type']).toBe('image/png');
-    expect(image.headers['cache-control']).toBe('public, max-age=300');
+    expect(image.headers['cache-control']).toBe('private, max-age=300');
     expect(pngSize(image.body as Buffer)).toEqual({ width: 1200, height: 630 });
   });
 
@@ -198,6 +198,19 @@ describe('Sharing a job search (e2e)', () => {
       code: fresh.code,
       upToDate: true,
     });
+  });
+
+  it('makes one link when Share is clicked twice at once', async () => {
+    const [first, second] = await Promise.all([
+      share(ann, searchId, { theme: 'light' }),
+      share(ann, searchId, { theme: 'light' }),
+    ]);
+    expect(second.code).toBe(first.code);
+    expect(
+      await e2e.prisma.jobSearchShares.count({
+        where: { jobSearchId: searchId },
+      }),
+    ).toBe(1);
   });
 
   it('stops every link of the search', async () => {

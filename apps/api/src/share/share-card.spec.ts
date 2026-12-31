@@ -5,11 +5,17 @@ import {
   CARD_SIZES,
   escapeXml,
   fitText,
+  layoutUnits,
+  MAX_LAID_OUT,
   renderCardSvg,
   textWidth,
 } from './share-card';
 import { FONT_FILES, ShareRenderer } from './share-renderer.service';
-import type { ShareSnapshot } from './share-snapshot';
+import {
+  parseSnapshot,
+  type ShareSnapshot,
+  type ShareStatus,
+} from './share-snapshot';
 
 const snapshot = (over: Partial<ShareSnapshot> = {}): ShareSnapshot => ({
   v: 1,
@@ -70,6 +76,50 @@ describe('renderCardSvg', () => {
   });
 });
 
+describe('large searches', () => {
+  const STATUSES: ShareStatus[] = [
+    'PENDING',
+    'INTERVIEW',
+    'OFFERED',
+    'REJECTED',
+  ];
+  const items = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      id: `b${i}`,
+      status: STATUSES[i % 4],
+      daysAgo: (i * 7) % 130,
+    }));
+
+  it('lays out small searches one blip at a time', () => {
+    const units = layoutUnits(items(MAX_LAID_OUT));
+    expect(units).toHaveLength(MAX_LAID_OUT);
+    expect(units.every((u) => u.count === 1)).toBe(true);
+  });
+
+  it('merges blips of the same stage and age beyond that, counting them all', () => {
+    for (const count of [MAX_LAID_OUT + 1, 1000, 5000]) {
+      const units = layoutUnits(items(count));
+      expect(units.length).toBeLessThanOrEqual(MAX_LAID_OUT);
+      expect(units.reduce((sum, u) => sum + u.count, 0)).toBe(count);
+    }
+  });
+
+  it('draws thousands of applications quickly', () => {
+    const blips = items(3000).map((item) => ({
+      s: item.status,
+      d: item.daysAgo,
+    }));
+    const started = Date.now();
+    renderCardSvg(snapshot({ blips, applications: 3000 }), {
+      format: 'link',
+      theme: 'light',
+      siteLabel: 'x',
+    });
+    // Was over 30 s before merging; now tens of milliseconds.
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+});
+
 describe('fitText', () => {
   it('shrinks long text, then cuts it', () => {
     expect(fitText('Short', 500, 50, 30)).toEqual({ text: 'Short', size: 50 });
@@ -96,6 +146,37 @@ describe('ShareRenderer', () => {
     });
     expect(png.subarray(1, 4).toString()).toBe('PNG');
     expect(pngSize(png)).toEqual(CARD_SIZES[format]);
+  });
+
+  it("draws a stored name that had characters XML can't hold", () => {
+    const stored = parseSnapshot({
+      ...snapshot(),
+      displayName: 'Alex\uffff\ud800',
+    });
+    const png = new ShareRenderer().png(stored!, {
+      format: 'link',
+      theme: 'light',
+      siteLabel: 'x',
+    });
+    expect(png.subarray(1, 4).toString()).toBe('PNG');
+  });
+
+  it('runs beforeRender only when drawing, and never remembers a failure', () => {
+    const renderer = new ShareRenderer();
+    const options = { format: 'link', theme: 'light', siteLabel: 'x' } as const;
+    let drawn = 0;
+    renderer.cachedPng('k', snapshot(), options, () => drawn++);
+    renderer.cachedPng('k', snapshot(), options, () => drawn++);
+    expect(drawn).toBe(1);
+    const refuse = () => {
+      throw new Error('limit');
+    };
+    expect(() => renderer.cachedPng('k2', snapshot(), options, refuse)).toThrow(
+      'limit',
+    );
+    expect(renderer.cachedPng('k2', snapshot(), options)).toBeInstanceOf(
+      Buffer,
+    );
   });
 
   it('caches by key', () => {

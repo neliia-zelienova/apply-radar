@@ -83,32 +83,26 @@ export interface ShareOptions {
 
 const DAY_MS = 86_400_000;
 
-/** Trims, collapses spaces, drops control characters and cuts to `max` characters. */
+/**
+ * Characters dropped from shown text: control characters, zero-width and
+ * text-direction marks, and what XML can't hold (U+FFFE, U+FFFF, half of a
+ * surrogate pair), which would make the picture fail to draw.
+ * The web app's share dialog has a copy (cleanName): change both together.
+ */
+const UNSHOWN =
+  // eslint-disable-next-line no-control-regex
+  /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+
+/** Trims, collapses spaces, drops unshown characters and cuts to `max` characters. */
 export const cleanText = (value: string | null | undefined, max: number) => {
-  const text = (value ?? '')
-    // Control characters, zero-width and text-direction marks.
-    .replace(
-      // eslint-disable-next-line no-control-regex
-      /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,
-      ' ',
-    )
-    .replace(/\s+/g, ' ')
-    .trim();
+  const text = (value ?? '').replace(UNSHOWN, ' ').replace(/\s+/g, ' ').trim();
   const chars = [...text];
   return chars.length > max ? chars.slice(0, max).join('').trimEnd() : text;
 };
 
-/**
- * The stage an application counts at. Only a rejection keeps the history's
- * furthest stage; any other application counts at its status now (plus
- * Interview if it has interviews saved), so moving it back fixes a mistake.
- */
+/** The stage an application counts at (see reachedStatus; history is oldest first). */
 const stage = (app: SnapshotApplication) =>
-  reachedStatus(
-    app.status,
-    app.status === 'REJECTED' ? app.statusChanges : [],
-    app.interviewCount,
-  );
+  reachedStatus(app.status, app.statusChanges, app.interviewCount);
 
 /** When an application got its offer (its latest change to Offered), for picking the newest offer. */
 const offeredAt = (app: SnapshotApplication) =>
@@ -177,26 +171,20 @@ export const buildSnapshot = (
 
 /**
  * Changes when anything the picture is made from changes (an application
- * added, removed, archived, re-dated or moved to another status; the search
- * ended; other options), but not just because time passed. Sharing again with
- * the same fingerprint reuses the existing link.
+ * added, removed, archived, re-dated or moved to another stage; the search
+ * ended; other options) or its duration would read differently ("1 week" to
+ * "2 weeks"), but not for every passing day. Sharing again with the same
+ * fingerprint reuses the existing link.
  */
 export const snapshotFingerprint = (
   search: SnapshotSearch,
   applications: readonly SnapshotApplication[],
   snapshot: ShareSnapshot,
 ) => {
+  // Archived applications aren't in the picture, so editing them changes nothing.
   const apps = applications
-    .map((app) => [
-      app.id,
-      app.status,
-      app.createdAt.getTime(),
-      app.archived,
-      app.statusChanges.some((c) => c.toStatus === 'INTERVIEW'),
-      app.statusChanges.some((c) => c.toStatus === 'OFFERED'),
-      app.interviewCount > 0,
-      stage(app),
-    ])
+    .filter((app) => !app.archived)
+    .map((app) => [app.id, app.status, app.createdAt.getTime(), stage(app)])
     .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
   const data = {
     v: snapshot.v,
@@ -206,6 +194,8 @@ export const snapshotFingerprint = (
     theme: snapshot.theme,
     displayName: snapshot.displayName,
     offerCompany: snapshot.offerCompany,
+    // The duration as written ("2 weeks"): a link renews once it would read differently.
+    duration: formatDuration(snapshot.days),
     apps,
   };
   return createHash('sha256').update(JSON.stringify(data)).digest('base64url');

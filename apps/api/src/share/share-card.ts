@@ -1,8 +1,10 @@
 import {
+  angleForDays,
   groupBlips,
   layoutBlips,
   polarToPercent,
   TIME_TICKS,
+  type LayoutItem,
 } from './radar-layout';
 import {
   headline,
@@ -212,6 +214,34 @@ const SWEEP_AT = 62;
 const BLIP_GAP = 5;
 const GROUP_WITHIN = 3.6;
 
+/** Most items laid out one by one; spreading and grouping cost grows fast with the count. */
+export const MAX_LAID_OUT = 150;
+
+/**
+ * The items to lay out, each with how many blips it stands for. Up to
+ * MAX_LAID_OUT blips: one each, exactly as on the dashboard. Beyond that,
+ * blips on the same ring and status and about the same age (same slice of
+ * the dial, as narrow as fits) become one item, drawn as a number bubble.
+ */
+export const layoutUnits = (
+  items: readonly LayoutItem[],
+): { item: LayoutItem; count: number }[] => {
+  if (items.length <= MAX_LAID_OUT) {
+    return items.map((item) => ({ item, count: 1 }));
+  }
+  for (let step = 2; ; step *= 2) {
+    const units = new Map<string, { item: LayoutItem; count: number }>();
+    for (const item of items) {
+      const slice = Math.floor(angleForDays(item.daysAgo) / step);
+      const key = `${item.status}|${item.ring ?? ''}|${slice}`;
+      const unit = units.get(key);
+      if (unit) unit.count++;
+      else units.set(key, { item, count: 1 });
+    }
+    if (units.size <= MAX_LAID_OUT || step >= 64) return [...units.values()];
+  }
+};
+
 const radarSvg = (
   snapshot: ShareSnapshot,
   p: Palette,
@@ -285,9 +315,12 @@ const radarSvg = (
     ring: blip.r,
     daysAgo: blip.d,
   }));
-  const positions = layoutBlips(items, BLIP_GAP);
+  const units = layoutUnits(items);
+  const counts = new Map(units.map(({ item, count }) => [item.id, count]));
+  const laidOut = units.map(({ item }) => item);
+  const positions = layoutBlips(laidOut, BLIP_GAP);
   const groups = groupBlips(
-    items.map((item) => ({
+    laidOut.map((item) => ({
       id: item.id,
       status: item.status,
       ...(positions.get(item.id) ?? { angle: 0, radius: 0.75 }),
@@ -299,13 +332,14 @@ const radarSvg = (
   for (const group of groups) {
     const { x, y } = at(group.angle, group.radius);
     const color = BLIP[group.status];
-    if (group.ids.length === 1) {
+    const size = group.ids.reduce((sum, id) => sum + (counts.get(id) ?? 1), 0);
+    if (size === 1) {
       out.push(
         `<circle cx="${n(x)}" cy="${n(y)}" r="${n(dot * 1.5)}" fill="${color.glow}" filter="url(#${id}-glow)"/>`,
         `<circle cx="${n(x)}" cy="${n(y)}" r="${n(dot)}" fill="${color.fill}"/>`,
       );
     } else {
-      const label = String(group.ids.length);
+      const label = String(size);
       const width = Math.max(
         bubble * 2,
         textWidth(label, bubble * 0.95, { bold: true }) + bubble,

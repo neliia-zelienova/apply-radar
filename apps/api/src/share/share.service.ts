@@ -133,19 +133,26 @@ export class ShareService {
       jobSearchId,
       options,
     );
-    const latest = await this.latestActive(jobSearchId);
-    if (latest && latest.fingerprint === fingerprint) {
-      return this.toLink(latest, { reused: true, upToDate: true });
-    }
-    const row = await this.prisma.jobSearchShares.create({
-      data: {
-        jobSearchId,
-        code: newCode(),
-        fingerprint,
-        snapshot: snapshot as unknown as Prisma.InputJsonValue,
-      },
+    // One share at a time per search, so a double click makes one link, not two.
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`share:${jobSearchId}`}))`;
+      const latest = await tx.jobSearchShares.findFirst({
+        where: { jobSearchId, revokedAt: null },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (latest && latest.fingerprint === fingerprint) {
+        return this.toLink(latest, { reused: true, upToDate: true });
+      }
+      const row = await tx.jobSearchShares.create({
+        data: {
+          jobSearchId,
+          code: newCode(),
+          fingerprint,
+          snapshot: snapshot as unknown as Prisma.InputJsonValue,
+        },
+      });
+      return this.toLink(row, { reused: false, upToDate: true });
     });
-    return this.toLink(row, { reused: false, upToDate: true });
   }
 
   /** Stops every link of the search; they show "not found" from now on. */
@@ -225,6 +232,8 @@ export class ShareService {
         archived: true,
         statusChanges: {
           select: { fromStatus: true, toStatus: true, changedAt: true },
+          // Oldest first: the stage reads the latest rejection.
+          orderBy: { changedAt: 'asc' },
         },
         _count: { select: { interviews: true } },
       },

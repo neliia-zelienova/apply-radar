@@ -299,8 +299,12 @@ describe('snapshotFingerprint', () => {
   ) =>
     snapshotFingerprint(search, list, buildSnapshot(search, list, options, at));
 
-  it("doesn't change just because time passed", () => {
-    expect(fp(apps, undefined, new Date(now.getTime() + 5 * DAY))).toBe(
+  it('changes with time only once the duration reads differently', () => {
+    // 63 days: "9 weeks". 65: still 9 weeks. 68: "10 weeks".
+    expect(fp(apps, undefined, new Date(now.getTime() + 2 * DAY))).toBe(
+      fp(apps),
+    );
+    expect(fp(apps, undefined, new Date(now.getTime() + 5 * DAY))).not.toBe(
       fp(apps),
     );
   });
@@ -311,7 +315,14 @@ describe('snapshotFingerprint', () => {
     expect(fp([apps[0]])).not.toBe(base);
     expect(fp([apps[0], { ...apps[1], status: 'OFFERED' }])).not.toBe(base);
     expect(fp([apps[0], { ...apps[1], archived: true }])).not.toBe(base);
-    expect(fp([apps[0], { ...apps[1], interviewCount: 1 }])).not.toBe(base);
+    expect(fp([{ ...apps[0], interviewCount: 1 }, apps[1]])).not.toBe(base);
+  });
+
+  it("doesn't change when an archived application is edited", () => {
+    const archived = app({ id: 'z', archived: true });
+    const base = fp([...apps, archived]);
+    expect(base).toBe(fp(apps));
+    expect(fp([...apps, { ...archived, status: 'OFFERED' }])).toBe(base);
   });
 
   it('changes with the options and when the search ends', () => {
@@ -327,6 +338,60 @@ describe('snapshotFingerprint', () => {
 
   it("doesn't change when only a name, position or note changes", () => {
     expect(fp([{ ...apps[0], name: 'Renamed' }, apps[1]])).toBe(fp(apps));
+  });
+});
+
+describe('a mistaken Offered', () => {
+  it('doesn\'t say "Got an offer" once the application is rejected', () => {
+    const s = buildSnapshot(
+      running,
+      [
+        app({
+          id: 'a',
+          status: 'REJECTED',
+          statusChanges: [
+            { toStatus: 'PENDING', changedAt: daysAgo(9) },
+            {
+              fromStatus: 'PENDING',
+              toStatus: 'OFFERED',
+              changedAt: daysAgo(5),
+            },
+            {
+              fromStatus: 'OFFERED',
+              toStatus: 'PENDING',
+              changedAt: daysAgo(5),
+            },
+            {
+              fromStatus: 'PENDING',
+              toStatus: 'REJECTED',
+              changedAt: daysAgo(1),
+            },
+          ],
+        }),
+      ],
+      { theme: 'light' },
+      now,
+    );
+    expect(s).toMatchObject({ interviews: 0, offers: 0 });
+    expect(s.blips[0].r).toBeUndefined();
+  });
+});
+
+describe('cleanText', () => {
+  it("drops what XML or the picture can't show", () => {
+    expect(cleanText('A\uffffB\ufffeC', 40)).toBe('A B C');
+    expect(cleanText('A\ud800B', 40)).toBe('A B');
+    expect(cleanText('A\udc00', 40)).toBe('A');
+    expect(cleanText('Zoë 😀 Li', 40)).toBe('Zoë 😀 Li');
+    expect(cleanText('A\u200dB', 40)).toBe('A B');
+  });
+
+  it('cleans names stored before the rule existed', () => {
+    const s = parseSnapshot({
+      ...buildSnapshot(running, [], { theme: 'light' }, now),
+      displayName: 'Alex\uffff',
+    });
+    expect(s?.displayName).toBe('Alex');
   });
 });
 
