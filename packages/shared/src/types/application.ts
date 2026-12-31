@@ -18,10 +18,18 @@ export const ApplicationStatus = {
 export type ApplicationStatus =
   (typeof ApplicationStatus)[keyof typeof ApplicationStatus];
 
+/** A stage an application can get to (Rejected isn't one). */
+export type ReachedStatus = Exclude<
+  ApplicationStatus,
+  typeof ApplicationStatus.REJECTED
+>;
+
 export const APPLICATION_STATUSES: readonly ApplicationStatus[] =
   Object.values(ApplicationStatus);
 
-export const isApplicationStatus = (value: unknown): value is ApplicationStatus =>
+export const isApplicationStatus = (
+  value: unknown,
+): value is ApplicationStatus =>
   typeof value === "string" &&
   (APPLICATION_STATUSES as readonly string[]).includes(value);
 
@@ -55,6 +63,12 @@ export interface Application {
   updatedAt: string;
   /** Returned by the API list endpoint. */
   interviewCount?: number;
+  /**
+   * The furthest stage it got to (never Rejected), from the API: for a
+   * rejected application, where it was turned down. Absent for device-only
+   * data; see furthestStage().
+   */
+  reachedStatus?: ReachedStatus;
   interviews?: Interview[];
 
   // Client-only for now (the API doesn't store these yet).

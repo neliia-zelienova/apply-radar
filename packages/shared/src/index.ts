@@ -15,7 +15,13 @@ export {
   isApplicationStatus,
   type Application,
   type Interview,
+  type ReachedStatus,
 } from "./types/application";
+export {
+  furthestStage,
+  keepFurthestStage,
+  radarRing,
+} from "./applications/stage";
 export {
   CURRENT_JOB_SEARCH,
   JobSearchOutcome,
@@ -117,3 +123,13 @@ export {
   type CsvField,
   type CsvImport,
 } from "./applications/csv";
+export {
+  SHARE_DISPLAY_NAME_MAX,
+  SHARE_FORMATS,
+  SHARE_THEMES,
+  shareIntentUrl,
+  type ShareFormat,
+  type ShareLink,
+  type ShareOptions,
+  type ShareTheme,
+} from "./types/share";
