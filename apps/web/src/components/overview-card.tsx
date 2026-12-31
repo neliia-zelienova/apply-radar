@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CalendarClock, ChevronDown, ChevronUp, Info, Radar } from "lucide-react";
 import { ApplicationStatus, getDaysSince, type Application } from "@apply-radar/shared";
 import {
@@ -46,9 +46,22 @@ const upcomingInterviews = (applications: Application[], now: number) =>
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** Headline numbers for the active (not archived) applications. */
-const useOverviewStats = (applications: Application[]) =>
+/**
+ * "Now", moving on every 30 seconds, so an interview whose time passes moves
+ * from upcoming to passed (in the tile and "Next up" together) while the page
+ * stays open.
+ */
+const useNow = () => {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+};
+
+const useOverviewStats = (applications: Application[], now: number) =>
   useMemo(() => {
-    const now = Date.now();
     const active = applications.filter((a) => !a.archived);
     const count = (status: ApplicationStatus) => active.filter((a) => a.status === status).length;
     // One interview can belong to several applications: count it once.
@@ -73,7 +86,7 @@ const useOverviewStats = (applications: Application[]) =>
       offers: count(ApplicationStatus.OFFERED),
       rejected: count(ApplicationStatus.REJECTED),
     };
-  }, [applications]);
+  }, [applications, now]);
 
 const Stat = ({
   label,
@@ -173,8 +186,8 @@ export const OverviewCard = ({
     });
   };
 
-  const now = Date.now();
-  const stats = useOverviewStats(applications);
+  const now = useNow();
+  const stats = useOverviewStats(applications, now);
 
   // The soonest interview across the active applications.
   const upcoming = upcomingInterviews(applications, now)[0];
@@ -315,8 +328,9 @@ export const OverviewMini = ({
   /** Opens the full card; without it the strip is all there is (phones). */
   onExpand?: () => void;
 }) => {
-  const stats = useOverviewStats(applications);
-  const upcoming = upcomingInterviews(applications, Date.now());
+  const now = useNow();
+  const stats = useOverviewStats(applications, now);
+  const upcoming = upcomingInterviews(applications, now);
   // `short`: phones, where six tiles share a narrow strip.
   const items = [
     { label: "Total", short: "Total", value: stats.total, accent: "#0d9488" },

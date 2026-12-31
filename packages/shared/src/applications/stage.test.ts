@@ -50,6 +50,18 @@ describe("radar ring", () => {
 });
 
 describe("furthest stage", () => {
+  it("counts interviews saved on the device before the API's count catches up", () => {
+    expect(
+      furthestStage(
+        app({
+          status: S.REJECTED,
+          interviewCount: 0,
+          interviews: [{ id: "i", scheduledAt: "2026-12-02T10:00:00Z" }],
+        }),
+      ),
+    ).toBe(S.INTERVIEW);
+  });
+
   it("is the highest of the API's, the status and the interviews", () => {
     expect(furthestStage(app({ status: S.PENDING }))).toBe(S.PENDING);
     expect(furthestStage(app({ status: S.PENDING, interviewCount: 2 }))).toBe(
@@ -65,6 +77,15 @@ describe("furthest stage", () => {
     const after = keepFurthestStage(before, { ...before, status: S.REJECTED });
     expect(after.reachedStatus).toBe(S.INTERVIEW);
     expect(radarRing(after)).toBe(S.INTERVIEW);
+    // Moved back on the device: counts at its status now, like the API.
+    const offered = app({ status: S.OFFERED, reachedStatus: S.OFFERED });
+    const back = keepFurthestStage(offered, { ...offered, status: S.PENDING });
+    expect(back.reachedStatus).toBe(S.PENDING);
+    const rejected = keepFurthestStage(back, { ...back, status: S.REJECTED });
+    expect(radarRing(rejected)).toBe(S.REJECTED);
+    // Edited while rejected: keeps its stage.
+    const kept = keepFurthestStage(after, { ...after, notes: "x" });
+    expect(radarRing(kept)).toBe(S.INTERVIEW);
     // Nothing to keep: left as it was.
     const plain = app({ status: S.PENDING });
     expect(keepFurthestStage(plain, { ...plain, notes: "x" })).toEqual({

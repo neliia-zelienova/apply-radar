@@ -18,20 +18,29 @@ type StageInput = Pick<
   "status" | "reachedStatus" | "interviewCount" | "interviews"
 >;
 
+const hasInterviews = (app: StageInput) =>
+  Math.max(app.interviewCount ?? 0, app.interviews?.length ?? 0) > 0;
+
+/** Its status now (never Rejected here), or Interview if it has interviews saved. */
+const ownStage = (app: StageInput): ReachedStatus => {
+  const floor = hasInterviews(app)
+    ? ApplicationStatus.INTERVIEW
+    : ApplicationStatus.PENDING;
+  return isStage(app.status) && RANK[app.status] > RANK[floor]
+    ? app.status
+    : floor;
+};
+
 /**
- * The furthest stage an application got to: what the API says (it knows the
- * status history), its current status, and Interview if it has interviews
- * saved. The same rule as the API's.
+ * The stage an application counts at: what the API says (for a rejection,
+ * the stage it was rejected from), its current status, and Interview if it
+ * has interviews saved. The same rule as the API's reachedStatus.
  */
 export const furthestStage = (app: StageInput): ReachedStatus => {
-  let best: ReachedStatus =
-    (app.interviewCount ?? app.interviews?.length ?? 0) > 0
-      ? ApplicationStatus.INTERVIEW
-      : ApplicationStatus.PENDING;
-  for (const s of [app.status, app.reachedStatus]) {
-    if (isStage(s) && RANK[s] > RANK[best]) best = s;
-  }
-  return best;
+  const own = ownStage(app);
+  return isStage(app.reachedStatus) && RANK[app.reachedStatus] > RANK[own]
+    ? app.reachedStatus
+    : own;
 };
 
 /**
@@ -49,18 +58,21 @@ export const radarRing = (app: StageInput): ApplicationStatus => {
 };
 
 /**
- * For an edit made on the device (before the API answers, or with no API):
- * the new version keeps the furthest stage the old one got to, so moving an
- * application to Rejected doesn't move its dot to the radar's edge.
+ * For an edit made on the device (before the API answers, or with no API),
+ * the API's rule: moving to Rejected keeps the stage it was rejected from (so
+ * its dot doesn't jump to the radar's edge); staying rejected keeps what it
+ * had; anything else counts at its own stage.
  */
 export const keepFurthestStage = (
   before: Application,
   after: Application,
 ): Application => {
-  const reached = furthestStage({
-    ...after,
-    reachedStatus: furthestStage(before),
-  });
+  const reached =
+    after.status !== ApplicationStatus.REJECTED
+      ? ownStage(after)
+      : before.status === ApplicationStatus.REJECTED
+        ? furthestStage({ ...after, reachedStatus: furthestStage(before) })
+        : furthestStage({ ...after, reachedStatus: ownStage(before) });
   return reached === ApplicationStatus.PENDING && !after.reachedStatus
     ? after
     : { ...after, reachedStatus: reached };

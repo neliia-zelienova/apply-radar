@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Check, Copy, Download, Link2, Loader2, RefreshCw, Share2 } from "lucide-react";
 import {
   SHARE_DISPLAY_NAME_MAX,
@@ -63,8 +63,17 @@ const useDebounced = <T,>(value: T, ms: number) => {
   return debounced;
 };
 
-/** As the API stores it: trimmed, single spaces. */
-const cleanName = (name: string) => name.replace(/\s+/g, " ").trim();
+/**
+ * Characters the API drops from names: control characters, zero-width and
+ * text-direction marks, and what XML can't hold. A copy of UNSHOWN in
+ * apps/api/src/share/share-snapshot.ts: change both together.
+ */
+const UNSHOWN =
+  // eslint-disable-next-line no-control-regex
+  /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+
+/** As the API stores it: unshown characters dropped, single spaces, trimmed. */
+const cleanName = (name: string) => name.replace(UNSHOWN, " ").replace(/\s+/g, " ").trim();
 
 const errorText = (e: unknown, fallback: string) =>
   e instanceof Error && e.message && !/^Request failed/.test(e.message) ? e.message : fallback;
@@ -153,9 +162,26 @@ export const ShareDialog = ({
   const [theme, setTheme] = useState<ShareTheme>(appTheme);
   const [displayName, setDisplayName] = useState("");
   const [showOfferCompany, setShowOfferCompany] = useState(false);
+  /** The user changed an option since the dialog opened (the link's choices then don't overwrite it). */
+  const touched = useRef(false);
+  const choose =
+    <T,>(set: (value: T) => void) =>
+    (value: T) => {
+      touched.current = true;
+      set(value);
+    };
+  /**
+   * Counts openings (and search changes): a reply that arrives after the
+   * dialog closed or moved to another search is dropped.
+   */
+  const session = useRef(0);
+  /** The search the options were last chosen for. */
+  const optionsFor = useRef<string | null>(null);
 
   const [preview, setPreview] = useState<{ url: string; key: string } | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  /** Bumped by "Try again" to draw the preview again. */
+  const [retry, setRetry] = useState(0);
 
   // undefined: not loaded yet; null: not shared.
   const [link, setLink] = useState<ShareLink | null | undefined>(undefined);
@@ -166,59 +192,81 @@ export const ShareDialog = ({
 
   const name = cleanName(useDebounced(displayName, 400));
   const offerCompany = hasOffer && showOfferCompany;
-  const key = `${format}|${theme}|${name}|${offerCompany}`;
+  const key = `${search.id}|${format}|${theme}|${name}|${offerCompany}`;
 
   // The search's link, when the dialog opens; its choices become the defaults,
   // so the picture and the link match.
   useEffect(() => {
     if (!open) return;
-    let cancelled = false;
+    const mine = ++session.current;
     setLink(undefined);
     setTab("download");
     setLinkError(null);
+    setPostText("");
+    setLinkBusy(false);
+    setConfirmStop(false);
+    touched.current = false;
+    // Another search: nothing carries over (least of all naming the offer's company).
+    if (optionsFor.current !== search.id) {
+      optionsFor.current = search.id;
+      setTheme(appTheme);
+      setDisplayName("");
+      setShowOfferCompany(false);
+    }
     api.shares
       .current(search.id)
       .then((current) => {
-        if (cancelled) return;
+        if (session.current !== mine) return;
         setLink(current);
         if (current) {
-          // Already shared: open on the link.
+          // Already shared: open on the link, with its choices unless the user changed some meanwhile.
           setTab("link");
-          setTheme(current.theme);
-          setDisplayName(current.displayName ?? "");
-          setShowOfferCompany(!!current.offerCompany);
+          if (!touched.current) {
+            setTheme(current.theme);
+            setDisplayName(current.displayName ?? "");
+            setShowOfferCompany(!!current.offerCompany);
+          }
           setPostText(current.text);
         }
       })
       .catch((e: unknown) => {
-        if (cancelled) return;
+        if (session.current !== mine) return;
         setLink(null);
         setLinkError(errorText(e, "Couldn't check whether this search is shared."));
       });
+    // A counter, not a DOM node: the cleanup means to bump its current value.
+    const sessions = session;
     return () => {
-      cancelled = true;
+      // Closed or another search: replies to this opening are dropped.
+      sessions.current++;
     };
+    // appTheme: only the default when the dialog opens on another search.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, search.id]);
 
   // The preview: the same PNG the download saves (drawn by the server).
-  const latest = useRef(key);
   useEffect(() => {
     if (!open) return;
-    latest.current = key;
+    // Dropped once the options change or the dialog closes, so a late reply
+    // never shows (or leaks) a picture of other choices or another search.
+    let cancelled = false;
     setPreviewError(null);
     api.shares
       .image(search.id, { format, theme, displayName: name, showOfferCompany: offerCompany })
       .then((blob) => {
-        if (latest.current !== key) return;
+        if (cancelled) return;
         setPreview((old) => {
           if (old) URL.revokeObjectURL(old.url);
           return { url: URL.createObjectURL(blob), key };
         });
       })
       .catch((e: unknown) => {
-        if (latest.current === key) setPreviewError(errorText(e, "Couldn't draw the picture. Try again."));
+        if (!cancelled) setPreviewError(errorText(e, "Couldn't draw the picture."));
       });
-  }, [open, search.id, format, theme, name, offerCompany, key]);
+    return () => {
+      cancelled = true;
+    };
+  }, [open, search.id, format, theme, name, offerCompany, key, retry]);
 
   // Free the last picture when the dialog closes.
   useEffect(() => {
@@ -248,6 +296,7 @@ export const ShareDialog = ({
   const linkCurrent = !!link && linkMatches && link.upToDate;
 
   const createLink = async () => {
+    const mine = session.current;
     setLinkBusy(true);
     setLinkError(null);
     try {
@@ -256,28 +305,53 @@ export const ShareDialog = ({
         displayName: cleanName(displayName),
         showOfferCompany: offerCompany,
       });
+      if (session.current !== mine) return;
       setLink(created);
       setPostText(created.text);
     } catch (e) {
-      setLinkError(errorText(e, "Couldn't make the link. Check your connection and try again."));
+      if (session.current === mine) {
+        setLinkError(errorText(e, "Couldn't make the link. Check your connection and try again."));
+      }
     } finally {
       setLinkBusy(false);
     }
   };
 
   const stopSharing = async () => {
+    const mine = session.current;
     setLinkBusy(true);
     setLinkError(null);
     try {
       await api.shares.stop(search.id);
+      if (session.current !== mine) return;
       setLink(null);
       setPostText("");
     } catch (e) {
-      setLinkError(errorText(e, "Couldn't stop sharing. Try again."));
+      if (session.current === mine) setLinkError(errorText(e, "Couldn't stop sharing. Try again."));
     } finally {
       setLinkBusy(false);
       setConfirmStop(false);
     }
+  };
+
+  const TABS = ["download", "link"] as const;
+  /** Arrow keys, Home and End move between the tabs (and focus the new one). */
+  const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    const at = TABS.indexOf(tab);
+    const next =
+      event.key === "ArrowRight"
+        ? TABS[(at + 1) % TABS.length]
+        : event.key === "ArrowLeft"
+          ? TABS[(at + TABS.length - 1) % TABS.length]
+          : event.key === "Home"
+            ? TABS[0]
+            : event.key === "End"
+              ? TABS[TABS.length - 1]
+              : null;
+    if (!next) return;
+    event.preventDefault();
+    setTab(next);
+    document.getElementById(`share-tab-${next}`)?.focus();
   };
 
   return (
@@ -318,9 +392,16 @@ export const ShareDialog = ({
                   </span>
                 )}
                 {previewError && (
-                  <p role="alert" className="absolute inset-x-3 top-3 text-sm text-red-700 dark:text-red-300">
+                  <div
+                    role="alert"
+                    className="absolute inset-x-3 top-3 flex flex-wrap items-center gap-2 text-sm text-red-700 dark:text-red-300"
+                  >
                     {previewError}
-                  </p>
+                    <Button type="button" variant="secondary" size="sm" onClick={() => setRetry((n) => n + 1)}>
+                      <RefreshCw className="h-4 w-4" />
+                      Try again
+                    </Button>
+                  </div>
                 )}
               </div>
             </div>
@@ -337,7 +418,7 @@ export const ShareDialog = ({
                       key={value}
                       type="button"
                       aria-pressed={theme === value}
-                      onClick={() => setTheme(value)}
+                      onClick={() => choose(setTheme)(value)}
                       className={choiceClass(theme === value)}
                     >
                       {value === "light" ? "Light" : "Dark"}
@@ -359,7 +440,7 @@ export const ShareDialog = ({
                   placeholder="e.g. Alex"
                   maxLength={SHARE_DISPLAY_NAME_MAX}
                   value={displayName}
-                  onChange={(event) => setDisplayName(event.target.value)}
+                  onChange={(event) => choose(setDisplayName)(event.target.value)}
                 />
               </Field>
 
@@ -368,7 +449,7 @@ export const ShareDialog = ({
                   <Checkbox
                     className="mt-0.5"
                     checked={showOfferCompany}
-                    onCheckedChange={setShowOfferCompany}
+                    onCheckedChange={choose(setShowOfferCompany)}
                     ariaLabel="Name the company of my offer"
                   />
                   <span>
@@ -384,6 +465,7 @@ export const ShareDialog = ({
               <div
                 role="tablist"
                 aria-label="How to share"
+                onKeyDown={onTabKey}
                 className="mt-1 grid grid-cols-2 gap-1 rounded-xl bg-black/[0.05] p-1 dark:bg-white/[0.06]"
               >
                 {(
@@ -398,7 +480,9 @@ export const ShareDialog = ({
                     role="tab"
                     id={`share-tab-${value}`}
                     aria-selected={tab === value}
-                    aria-controls={`share-panel-${value}`}
+                    // Only the selected tab's panel is rendered.
+                    aria-controls={tab === value ? `share-panel-${value}` : undefined}
+                    tabIndex={tab === value ? 0 : -1}
                     onClick={() => setTab(value)}
                     className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40 ${
                       tab === value
