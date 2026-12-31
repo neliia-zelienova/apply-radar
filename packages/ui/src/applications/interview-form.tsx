@@ -2,8 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { v4 as uuidv4 } from "uuid";
 import { Button } from "../button";
 import { Field, Input, Textarea } from "../field";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "../dialog";
-import { type Interview } from "@apply-radar/shared";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "../dialog";
+import { isValidLocationLink, type Interview } from "@apply-radar/shared";
 import type { SaveResult } from "./save-result";
 
 interface InterviewFormProps {
@@ -62,22 +69,8 @@ export const InterviewForm = ({
 
   const isDateValid = useMemo(() => !!date, [date]);
   const isTimeValid = useMemo(() => !!time, [time]);
-  // Allow plain addresses OR URLs. If it looks like a URL, validate; otherwise treat as a free-form address.
-  const isProbablyUrl = (value: string) => {
-    const v = value.trim();
-    if (!v) return false;
-    // Heuristics: starts with protocol, has typical domain TLD, or contains dots and slashes
-    return /^(https?:\/\/)/.test(v) || /\.[a-z]{2,}$/i.test(v) || /\//.test(v);
-  };
-  const isUrlSyntaxValid = (value: string) => {
-    return /^(https?:\/\/)?[\w.-]+(\.[\w.-]+)+[\w\-._~:\/?#\[\]@!$&'()*+,;=]*$/.test(
-      value.trim(),
-    );
-  };
-  const isLocationValid =
-    !locationLink || // empty is allowed
-    (!isProbablyUrl(locationLink) && locationLink.trim().length > 0) || // plain address
-    isUrlSyntaxValid(locationLink); // valid URL
+  // A plain address or a meeting link; only links are checked.
+  const isLocationValid = isValidLocationLink(locationLink);
   const isFormValid = isDateValid && isTimeValid && isLocationValid;
 
   const handleOpenChange = (value: boolean) => {
@@ -187,7 +180,7 @@ export const InterviewForm = ({
               placeholder="Zoom/Meet/Maps/Address"
               value={locationLink}
               onChange={(e) => setLocationLink(e.target.value)}
-              invalid={isProbablyUrl(locationLink) && !isUrlSyntaxValid(locationLink)}
+              invalid={!isLocationValid}
               className="font-roboto"
             />
           </Field>
@@ -201,7 +194,10 @@ export const InterviewForm = ({
           </Field>
         </div>
         {saveFailed && (
-          <p role="alert" className="text-left text-sm text-red-600 dark:text-red-400">
+          <p
+            role="alert"
+            className="text-left text-sm text-red-600 dark:text-red-400"
+          >
             Couldn't save. Your changes are still here, so you can try again.
           </p>
         )}

@@ -124,6 +124,11 @@ export {
   type CsvImport,
 } from "./applications/csv";
 export {
+  isValidLink,
+  isValidLocationLink,
+  looksLikeLink,
+} from "./applications/location-link";
+export {
   SHARE_DISPLAY_NAME_MAX,
   SHARE_FORMATS,
   SHARE_THEMES,
