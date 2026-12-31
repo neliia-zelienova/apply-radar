@@ -1,9 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CalendarClock, ChevronDown, ChevronUp, Info, Radar } from "lucide-react";
 import { ApplicationStatus, getDaysSince, type Application } from "@apply-radar/shared";
 import {
   formatWhen,
-  nextInterview,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -30,11 +29,50 @@ const writeOpen = (open: boolean) => {
   }
 };
 
+/**
+ * Upcoming interviews across the active applications, soonest first. A rejected
+ * application's interviews won't happen, so they're left out.
+ */
+const upcomingInterviews = (applications: Application[], now: number) =>
+  applications
+    .filter((a) => !a.archived && a.status !== ApplicationStatus.REJECTED)
+    .flatMap((app) =>
+      (app.interviews ?? [])
+        .filter((i) => new Date(i.scheduledAt).getTime() > now)
+        .map((interview) => ({ app, interview })),
+    )
+    .sort((a, b) => a.interview.scheduledAt.localeCompare(b.interview.scheduledAt));
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
 /** Headline numbers for the active (not archived) applications. */
-const useOverviewStats = (applications: Application[]) =>
+/**
+ * "Now", moving on every 30 seconds, so an interview whose time passes moves
+ * from upcoming to passed (in the tile and "Next up" together) while the page
+ * stays open.
+ */
+const useNow = () => {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+};
+
+const useOverviewStats = (applications: Application[], now: number) =>
   useMemo(() => {
     const active = applications.filter((a) => !a.archived);
     const count = (status: ApplicationStatus) => active.filter((a) => a.status === status).length;
+    // One interview can belong to several applications: count it once.
+    const upcoming = new Set(upcomingInterviews(applications, now).map((u) => u.interview.id)).size;
+    // Passed ones count even if the application was rejected afterwards.
+    const passed = new Set(
+      active
+        .flatMap((a) => a.interviews ?? [])
+        .filter((i) => new Date(i.scheduledAt).getTime() <= now)
+        .map((i) => i.id),
+    ).size;
     return {
       total: active.length,
       pending: count(ApplicationStatus.PENDING),
@@ -42,49 +80,56 @@ const useOverviewStats = (applications: Application[]) =>
         (a) =>
           a.status === ApplicationStatus.PENDING && getDaysSince(a.createdAt) >= STALE_AFTER_DAYS,
       ).length,
-      interviews: count(ApplicationStatus.INTERVIEW),
+      upcomingInterviews: upcoming,
+      passedInterviews: passed,
+      interviewsHint: `${plural(upcoming, "upcoming interview")}, ${passed} passed`,
       offers: count(ApplicationStatus.OFFERED),
       rejected: count(ApplicationStatus.REJECTED),
     };
-  }, [applications]);
+  }, [applications, now]);
 
 const Stat = ({
   label,
+  shortLabel,
   value,
+  unit,
   hint,
   accent,
 }: {
   label: string;
+  /** Shown instead of `label` when the tile is too narrow for it. */
+  shortLabel?: string;
   value: number;
+  /** Small text after the number, e.g. "· 3 passed". */
+  unit?: string;
   hint?: string;
   accent: string;
 }) => (
   <div
-    className="rounded-xl bg-black/[0.025] px-3.5 py-2.5 text-left dark:bg-white/[0.04]"
+    className="@container rounded-xl bg-black/[0.025] px-3.5 py-2.5 text-left dark:bg-white/[0.04]"
     title={hint}
   >
     <div className="truncate text-[11px] font-semibold uppercase tracking-wider text-gray-400 dark:text-slate-500">
-      {label}
+      {shortLabel ? (
+        <>
+          <span className="@[10.5rem]:hidden">{shortLabel}</span>
+          <span className="hidden @[10.5rem]:inline">{label}</span>
+        </>
+      ) : (
+        label
+      )}
     </div>
     <div className="mt-0.5 text-2xl font-bold tabular-nums" style={{ color: accent }}>
       {value}
+      {unit && (
+        <span className="ml-1.5 text-xs font-semibold text-gray-400 dark:text-slate-500">{unit}</span>
+      )}
     </div>
   </div>
 );
 
 const headerButton =
   "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-teal-700 transition-colors hover:bg-teal-500/10 focus:outline-none focus-visible:ring-4 focus-visible:ring-teal-500/30 dark:text-teal-300";
-
-/** Upcoming interviews across the active applications, soonest first. */
-const upcomingInterviews = (applications: Application[], now: number) =>
-  applications
-    .filter((a) => !a.archived)
-    .flatMap((app) =>
-      (app.interviews ?? [])
-        .filter((i) => new Date(i.scheduledAt).getTime() > now)
-        .map((interview) => ({ app, interview })),
-    )
-    .sort((a, b) => a.interview.scheduledAt.localeCompare(b.interview.scheduledAt));
 
 const iconButton =
   "inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-teal-700 transition-colors hover:bg-teal-500/10 focus:outline-none focus-visible:ring-4 focus-visible:ring-teal-500/30 dark:text-teal-300";
@@ -141,17 +186,11 @@ export const OverviewCard = ({
     });
   };
 
-  const now = Date.now();
-  const stats = useOverviewStats(applications);
+  const now = useNow();
+  const stats = useOverviewStats(applications, now);
 
   // The soonest interview across the active applications.
-  const upcoming = applications
-    .filter((a) => !a.archived)
-    .flatMap((app) => {
-      const interview = nextInterview(app, now);
-      return interview ? [{ app, interview }] : [];
-    })
-    .sort((a, b) => a.interview.scheduledAt.localeCompare(b.interview.scheduledAt))[0];
+  const upcoming = upcomingInterviews(applications, now)[0];
 
   return (
     <section
@@ -221,7 +260,14 @@ export const OverviewCard = ({
             accent="#d97706"
             hint={`Applied ${STALE_AFTER_DAYS}+ days ago with no answer — consider following up`}
           />
-          <Stat label="Interviews" value={stats.interviews} accent="#0d9488" />
+          <Stat
+            label="Upcoming interviews"
+            shortLabel="Upcoming"
+            value={stats.upcomingInterviews}
+            unit={stats.passedInterviews ? `· ${stats.passedInterviews} passed` : undefined}
+            accent="#0d9488"
+            hint={stats.interviewsHint}
+          />
           <Stat label="Offers" value={stats.offers} accent="#10b981" />
           <Stat label="Rejected" value={stats.rejected} accent="#dc2626" />
         </div>
@@ -282,14 +328,22 @@ export const OverviewMini = ({
   /** Opens the full card; without it the strip is all there is (phones). */
   onExpand?: () => void;
 }) => {
-  const stats = useOverviewStats(applications);
-  const upcoming = upcomingInterviews(applications, Date.now());
+  const now = useNow();
+  const stats = useOverviewStats(applications, now);
+  const upcoming = upcomingInterviews(applications, now);
   // `short`: phones, where six tiles share a narrow strip.
   const items = [
     { label: "Total", short: "Total", value: stats.total, accent: "#0d9488" },
     { label: "Waiting", short: "Waiting", value: stats.pending, accent: "#ca8a04" },
     { label: `No reply ${STALE_AFTER_DAYS}d+`, short: "No reply", value: stats.stale, accent: "#d97706" },
-    { label: "Interviews", short: "Interv.", value: stats.interviews, accent: "#0d9488" },
+    {
+      label: "Upcoming",
+      short: "Upcoming",
+      value: stats.upcomingInterviews,
+      accent: "#0d9488",
+      hint: stats.interviewsHint,
+      unit: stats.passedInterviews ? `· ${stats.passedInterviews} passed` : undefined,
+    },
     { label: "Offers", short: "Offers", value: stats.offers, accent: "#10b981" },
     { label: "Rejected", short: "Rejected", value: stats.rejected, accent: "#dc2626" },
   ];
@@ -307,19 +361,24 @@ export const OverviewMini = ({
     >
       <MiniRadar applications={applications} className="w-12 self-center sm:w-14" />
       <dl className="grid min-w-0 flex-1 grid-cols-3 gap-1.5 lg:grid-cols-6">
-        {items.map(({ label, short, value, accent }) => (
+        {items.map(({ label, short, value, accent, hint, unit }) => (
           // Number above its label, like the full card's tiles.
           <div
             key={label}
-            title={label}
+            title={hint ?? label}
             className="flex min-w-0 flex-col-reverse rounded-lg bg-black/[0.025] px-2 py-1.5 text-left sm:px-2.5 dark:bg-white/[0.04]"
           >
             <dt className="truncate text-[10px] font-semibold uppercase leading-tight text-gray-400 sm:tracking-wider dark:text-slate-500">
               <span className="sm:hidden">{short}</span>
               <span className="max-sm:hidden">{label}</span>
             </dt>
-            <dd className="text-base font-bold leading-tight tabular-nums sm:text-lg" style={{ color: accent }}>
+            <dd className="truncate text-base font-bold leading-tight tabular-nums sm:text-lg" style={{ color: accent }}>
               {value}
+              {unit && (
+                <span className="ml-1 whitespace-nowrap text-[10px] font-semibold text-gray-400 dark:text-slate-500">
+                  {unit}
+                </span>
+              )}
             </dd>
           </div>
         ))}
@@ -329,8 +388,8 @@ export const OverviewMini = ({
         <CalendarClock className="h-4 w-4 shrink-0" />
         <div className="min-w-0 leading-tight">
           <div className="text-xs font-semibold">
-            {upcoming.length
-              ? `${upcoming.length} upcoming interview${upcoming.length === 1 ? "" : "s"}`
+            {stats.upcomingInterviews
+              ? plural(stats.upcomingInterviews, "upcoming interview")
               : "No interviews coming up"}
           </div>
           {upcoming[0] && (

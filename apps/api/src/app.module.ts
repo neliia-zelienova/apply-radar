@@ -7,6 +7,9 @@ import { UsersModule } from './users/users.module';
 import { AuthModule } from './auth/auth.module';
 import { PagesModule } from './pages/pages.module';
 import { JobSearchModule } from './job-search/job-search.module';
+import { ApiTokensModule } from './api-tokens/api-tokens.module';
+import { McpModule } from './mcp/mcp.module';
+import { ShareModule } from './share/share.module';
 import { ConfigModule } from '@nestjs/config';
 
 @Module({
@@ -23,6 +26,9 @@ import { ConfigModule } from '@nestjs/config';
     AuthModule,
     PagesModule,
     JobSearchModule,
+    ApiTokensModule,
+    McpModule,
+    ShareModule,
   ],
 })
 export class AppModule {}

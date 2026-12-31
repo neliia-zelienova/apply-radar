@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   createRemoteRepository,
   type ApplicationSortField,
@@ -18,6 +18,9 @@ import "./App.css";
 import { ApplicationsView } from "./components/applications-view";
 import { Header } from "./components/header/header";
 import { AuthContext } from "./context/auth-context";
+import { CsvContext } from "./context/csv-context";
+import { CsvTools, type CsvToolsHandle } from "./components/csv/csv-tools";
+import { useCsvImportHandoff } from "./hooks/use-csv-import-handoff";
 import { useAuth } from "./hooks/use-auth";
 import { useTheme } from "./hooks/use-theme";
 import { useAccountUpload } from "./hooks/use-account-upload";
@@ -62,6 +65,17 @@ function App() {
     userId: auth.userId,
     onUploaded: store.reload,
   });
+
+  const csvRef = useRef<CsvToolsHandle>(null);
+  const importCsv = useCsvImportHandoff({
+    ready: !!repository,
+    pickFile: useCallback(() => csvRef.current?.pickFile(), []),
+    askForFile: useCallback(() => csvRef.current?.askForFile(), []),
+  });
+  const csvContext = useMemo(
+    () => (repository ? { importCsv, exportCsv: () => csvRef.current?.exportFile() } : null),
+    [repository, importCsv],
+  );
 
   const applicationsContext = {
     applications: store.applications,
@@ -125,6 +139,19 @@ function App() {
       <RadarEffectsContext.Provider value={radarEffects}>
         <AuthContext.Provider value={auth}>
           <ApplicationsContext.Provider value={applicationsContext}>
+          <CsvContext.Provider value={csvContext}>
+            {repository && (
+              <CsvTools
+                ref={csvRef}
+                list={() => repository.list()}
+                // Signed in: every job search, so a job from an earlier search is found too.
+                existing={() => (auth.authType === "google" ? api.applications.list("all") : repository.list())}
+                create={(app) => repository.create(app)}
+                // Device storage rewrites the whole list on each save: one at a time.
+                parallel={auth.authType === "google" ? 4 : 1}
+                onImported={() => void store.reload()}
+              />
+            )}
             {/* Faint radar net behind the popup (no "detections" here: the list fills it). */}
             {radarEffects.enabled && <RadarBackground />}
             <div className="relative z-[1]">
@@ -171,6 +198,7 @@ function App() {
                 <LoadingView />
               )}
             </div>
+          </CsvContext.Provider>
           </ApplicationsContext.Provider>
         </AuthContext.Provider>
       </RadarEffectsContext.Provider>

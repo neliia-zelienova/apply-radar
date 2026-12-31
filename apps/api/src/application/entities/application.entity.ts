@@ -3,6 +3,7 @@ import { IsArray, IsUUID, ValidateNested } from 'class-validator';
 import { Interview } from 'src/interview/entities/interview.entity';
 import { Type } from 'class-transformer';
 import { ApplicationStatus } from 'src/generated/prisma/enums';
+import type { ReachedStatus } from '../reached-status';
 
 export class Application {
   constructor(partial: Partial<Application>) {
@@ -85,6 +86,15 @@ export class Application {
     required: false,
   })
   interviewCount?: number;
+
+  @ApiProperty({
+    description:
+      'The furthest stage it got to (never REJECTED): for a rejected application, where it was turned down. From the status history and the interviews.',
+    enum: ['PENDING', 'INTERVIEW', 'OFFERED'],
+    example: 'INTERVIEW',
+    required: false,
+  })
+  reachedStatus?: ReachedStatus;
 
   @ApiProperty({
     description: 'The interviews of the application',

@@ -5,6 +5,7 @@ import {
   formatDaysAgo,
   getDaysSince,
   getStatusLabel,
+  radarRing,
   type Application,
 } from "@apply-radar/shared";
 import {
@@ -53,17 +54,24 @@ const useWidth = (ref: RefObject<HTMLElement | null>, fallback: number) => {
 export const RadarLegend = () => (
   <ul className="flex flex-col gap-2 text-sm text-gray-600 dark:text-slate-300">
     <li>
-      <span className="font-medium text-gray-900 dark:text-slate-100">Closer to the center</span> —
-      further along: applied, interview, offer.
+      <span className="font-medium text-gray-900 dark:text-slate-100">
+        Closer to the center
+      </span>{" "}
+      — further along: applied, interview, offer.
     </li>
     <li>
-      <span className="font-medium text-gray-900 dark:text-slate-100">Clockwise</span> — longer since
-      you applied. A blip far round the Applied ring is waiting for a follow-up.
+      <span className="font-medium text-gray-900 dark:text-slate-100">
+        Clockwise
+      </span>{" "}
+      — longer since you applied. A blip far round the Applied ring is waiting
+      for a follow-up.
     </li>
     <li className="flex items-center gap-2">
       <span className="relative flex h-5 w-5 shrink-0 items-center justify-center">
         <span className="absolute h-5 w-5 rounded-full ring-[1.5px] ring-teal-500/70 dark:ring-teal-300/70" />
-        <span className={`h-2 w-2 rounded-full ${BLIP_DOT[ApplicationStatus.INTERVIEW]}`} />
+        <span
+          className={`h-2 w-2 rounded-full ${BLIP_DOT[ApplicationStatus.INTERVIEW]}`}
+        />
       </span>
       A ring means an interview is coming up.
     </li>
@@ -76,7 +84,8 @@ export const RadarLegend = () => (
       A number is a few applications too close together; click it to list them.
     </li>
     <li className="text-gray-500 dark:text-slate-400">
-      Click a blip to open it in the list. Faded blips are hidden by the filters below.
+      Click a blip to open it in the list. Faded blips are hidden by the filters
+      below.
     </li>
   </ul>
 );
@@ -109,7 +118,10 @@ export const RadarWidget = ({
   // Taken once per render; good enough for "is this interview still ahead".
   const now = Date.now();
 
-  const active = useMemo(() => applications.filter((a) => !a.archived), [applications]);
+  const active = useMemo(
+    () => applications.filter((a) => !a.archived),
+    [applications],
+  );
   const byId = useMemo(() => new Map(active.map((a) => [a.id, a])), [active]);
 
   // Spacing is in pixels, so a small scope spreads blips further (in percent).
@@ -117,7 +129,12 @@ export const RadarWidget = ({
   const positions = useMemo(
     () =>
       layoutBlips(
-        active.map((a) => ({ id: a.id, status: a.status, daysAgo: getDaysSince(a.createdAt) })),
+        active.map((a) => ({
+          id: a.id,
+          status: a.status,
+          ring: radarRing(a),
+          daysAgo: getDaysSince(a.createdAt),
+        })),
         minGap,
       ),
     [active, minGap],
@@ -138,7 +155,8 @@ export const RadarWidget = ({
 
   const needle = search.trim().toLowerCase();
   const isShown = (app: Application) =>
-    !hidden.has(app.status) && (!needle || app.name.toLowerCase().includes(needle));
+    !hidden.has(app.status) &&
+    (!needle || app.name.toLowerCase().includes(needle));
 
   const blips: ScopeBlip[] = groups
     .map((group): ScopeBlip => {
@@ -172,14 +190,30 @@ export const RadarWidget = ({
     // Tab goes round the dial.
     .sort((a, b) => a.angle - b.angle);
 
-  const groupOf = new Map(groups.flatMap((g) => g.ids.map((id) => [id, g] as const)));
-  const openGroup = groups.find((g) => g.key === openGroupKey && g.ids.length > 1);
+  const groupOf = new Map(
+    groups.flatMap((g) => g.ids.map((id) => [id, g] as const)),
+  );
+  const openGroup = groups.find(
+    (g) => g.key === openGroupKey && g.ids.length > 1,
+  );
   // The blip that shows the selection: the app's own, or the group it's in.
-  const litKey = openGroup?.key ?? (selectedId ? groupOf.get(selectedId)?.key ?? null : null);
-  const anchor = openGroup ? polarToPercent(openGroup.angle, openGroup.radius) : null;
+  const litKey =
+    openGroup?.key ??
+    (selectedId ? (groupOf.get(selectedId)?.key ?? null) : null);
+  const anchor = openGroup
+    ? polarToPercent(openGroup.angle, openGroup.radius)
+    : null;
 
-  const size = scopeWidth < 360 ? "xs" : blips.length > DENSE_AFTER || scopeWidth < 440 ? "sm" : "md";
-  const ticks = scopeWidth < FEW_TICKS_BELOW ? TIME_TICKS.filter((t) => FEW_TICKS.has(t.label)) : TIME_TICKS;
+  const size =
+    scopeWidth < 360
+      ? "xs"
+      : blips.length > DENSE_AFTER || scopeWidth < 440
+        ? "sm"
+        : "md";
+  const ticks =
+    scopeWidth < FEW_TICKS_BELOW
+      ? TIME_TICKS.filter((t) => FEW_TICKS.has(t.label))
+      : TIME_TICKS;
 
   return (
     // Room around the scope for the time labels on the rim.
@@ -194,7 +228,8 @@ export const RadarWidget = ({
             // picked from it lists its apps; a single blip clears the selection.
             const litGroup = groups.find((g) => g.key === litKey);
             if (openGroup) setOpenGroupKey(null);
-            else if (litGroup && litGroup.ids.length > 1) setOpenGroupKey(litGroup.key);
+            else if (litGroup && litGroup.ids.length > 1)
+              setOpenGroupKey(litGroup.key);
             else onPick(null);
             return;
           }
@@ -208,7 +243,10 @@ export const RadarWidget = ({
         ticks={ticks}
         blipSize={size}
       >
-        <Popover open={!!openGroup} onOpenChange={(open) => !open && setOpenGroupKey(null)}>
+        <Popover
+          open={!!openGroup}
+          onOpenChange={(open) => !open && setOpenGroupKey(null)}
+        >
           {anchor && (
             <PopoverAnchor asChild>
               <span
@@ -227,14 +265,23 @@ export const RadarWidget = ({
               // A click on the bubble itself toggles it (handled by onSelect).
               onPointerDownOutside={(event) => {
                 const target = event.target as HTMLElement | null;
-                if (target?.closest(`[data-blip-id="${CSS.escape(openGroup.key)}"]`)) event.preventDefault();
+                if (
+                  target?.closest(
+                    `[data-blip-id="${CSS.escape(openGroup.key)}"]`,
+                  )
+                )
+                  event.preventDefault();
               }}
-              style={{ maxHeight: "var(--radix-popover-content-available-height)" }}
+              style={{
+                maxHeight: "var(--radix-popover-content-available-height)",
+              }}
               className="custom-scroll max-h-[360px] w-72 max-w-[calc(100vw-24px)] overflow-y-auto p-2"
               aria-label={`${openGroup.ids.length} applications`}
             >
               <div className="flex items-center justify-between gap-3 px-2 pb-2 pt-1">
-                <span className="text-sm font-semibold">{openGroup.ids.length} applications here</span>
+                <span className="text-sm font-semibold">
+                  {openGroup.ids.length} applications here
+                </span>
                 <span
                   className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${STATUS_PILL[openGroup.status]}`}
                 >
@@ -257,9 +304,13 @@ export const RadarWidget = ({
                           isShown(app) ? "" : "opacity-50"
                         }`}
                       >
-                        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${BLIP_DOT[app.status]}`} />
+                        <span
+                          className={`h-2.5 w-2.5 shrink-0 rounded-full ${BLIP_DOT[app.status]}`}
+                        />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-semibold">{app.name}</span>
+                          <span className="block truncate text-sm font-semibold">
+                            {app.name}
+                          </span>
                           <span className="block truncate text-xs text-gray-500 dark:text-slate-400">
                             {app.position ? `${app.position} · ` : ""}
                             {formatDaysAgo(app.createdAt)}
@@ -298,11 +349,19 @@ export const MiniRadar = ({
   className?: string;
 }) => {
   const { enabled: effects } = useRadarEffects();
-  const active = useMemo(() => applications.filter((a) => !a.archived), [applications]);
+  const active = useMemo(
+    () => applications.filter((a) => !a.archived),
+    [applications],
+  );
   const positions = useMemo(
     () =>
       layoutBlips(
-        active.map((a) => ({ id: a.id, status: a.status, daysAgo: getDaysSince(a.createdAt) })),
+        active.map((a) => ({
+          id: a.id,
+          status: a.status,
+          ring: radarRing(a),
+          daysAgo: getDaysSince(a.createdAt),
+        })),
         9,
       ),
     [active],

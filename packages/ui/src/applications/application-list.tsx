@@ -603,6 +603,7 @@ export const ApplicationList = ({
   onRowToggle,
   rowActions,
   onAddApplication,
+  onImport,
   columns = true,
 }: {
   /** Already searched, filtered and sorted. */
@@ -627,6 +628,8 @@ export const ApplicationList = ({
    * its sweep finds nothing, the message explains why.
    */
   onAddApplication?: () => void;
+  /** With onAddApplication: also offers importing them from a spreadsheet (CSV). */
+  onImport?: () => void;
   /** Column labels above the rows; false when the page shows ApplicationListColumns elsewhere. */
   columns?: boolean;
 }) => {
@@ -662,6 +665,18 @@ export const ApplicationList = ({
               >
                 here
               </button>
+              {onImport && (
+                <>
+                  , or{" "}
+                  <button
+                    type="button"
+                    onClick={onImport}
+                    className="cursor-pointer rounded-sm font-medium text-teal-700 underline decoration-teal-600/40 underline-offset-2 hover:decoration-teal-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/50 dark:text-teal-300 dark:decoration-teal-300/40"
+                  >
+                    import them from a spreadsheet
+                  </button>
+                </>
+              )}
             </>
           ) : (
             emptyMessage.hint

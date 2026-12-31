@@ -113,24 +113,15 @@ lockfile changed, and the web app (`firebase deploy --only hosting`) when `apps/
 deployed if the API deploy failed. **Run workflow** (GitHub Actions → CI) on `main` deploys both. To try the Hosting rules locally: `pnpm --filter apply-radar-web build`, then
 `npx firebase-tools emulators:start --only hosting` from `apps/web`.
 
-### Editing the public pages (no deploy)
+### Editing the public pages
 
-The text of `/about`, `/extension`, `/privacy` and `/terms` lives in the `pages` table as Markdown (`slug`, `title`, `body`).
-Edit it in the Neon SQL editor or Prisma Studio (`pnpm --filter api exec prisma studio`);
-the API caches each page for 60 seconds, and browsers for another 60, so a change shows up within
-about two minutes. Raw HTML in the Markdown is shown as text; links starting with `/` stay in the app.
-
-```sql
-UPDATE pages SET body = $md$
-Your **Markdown** here.
-
-## A section
-- a point
-$md$ WHERE slug = 'about';
-```
-
-A new page is one row (`INSERT INTO pages (slug, title, body) VALUES (...)`) plus a route in
-`apps/web/src/App.tsx`.
+The text of `/about`, `/extension`, `/ai-agents`, `/privacy` and `/terms` is Markdown in `apps/web/src/content/`
+(one `.md` file per page; titles in `pages.ts`). It's built into the site: edit the file, open a PR,
+and it's live with the next web deploy. Raw HTML in the Markdown is shown as text; links starting
+with `/` stay in the app. A new page is one `.md` file, one entry in `pages.ts` and a route in
+`apps/web/src/App.tsx`. The store links in `/extension`'s Install section (`{{store-links}}`) come
+from `VITE_CHROME_WEB_STORE_URL` and `VITE_EDGE_ADDONS_URL`, the same settings as the "Get extension"
+button.
 
 `/privacy` and `/terms` are the privacy policy and terms of service the Google OAuth consent screen
 and the Chrome Web Store link to (the footer links them on every public page). When you change what
@@ -155,6 +146,85 @@ until you review it and press Save.
 End-to-end check (built extension in Chromium, mocked API, local test pages):
 `pnpm --filter apply-radar-extension build && pnpm --filter apply-radar-extension test:e2e`
 (first time: `npx playwright install chromium`).
+
+### AI agents (MCP)
+
+Signed-in users can connect an AI agent (Claude Code or any MCP client) at `POST /api/mcp`
+(`https://blipfer.web.app/api/mcp` in production). The user creates a personal access token in the
+dashboard (account menu → **AI agents**, or the robot button after **Add application** before the first token) and adds the server:
+
+```bash
+claude mcp add --transport http --scope user blipfer https://blipfer.web.app/api/mcp \
+  --header "Authorization: Bearer blp_…"
+```
+
+- **Tokens** (`apps/api/src/api-tokens`): `blp_` + 32 random bytes; only a SHA-256 hash is stored. READ or
+  WRITE, up to 10 per user, with an optional expiry (7, 30, 90 or 365 days; 90 by default in the web app),
+  revoked by deleting the row, deleted with the user. Only a web session can
+  manage them, and they work only on `/api/mcp`.
+- **Endpoint** (`apps/api/src/mcp`): the official MCP SDK in stateless mode with plain JSON responses (no
+  sessions or streams), so it works through Firebase Hosting and on any Cloud Run instance.
+- **Tools:** `list_applications`, `get_application`, `search_summary`, `list_job_searches`, and for WRITE
+  tokens `add_application`, `add_application_from_link` (AI page read, 20 per hour per user),
+  `update_application`, `add_interview`. No delete tools. They call the same services and DTO validation
+  as the REST API.
+- **Limits:** 120 requests per minute per user (per API instance).
+
+Try it locally: start the API, create a token in the local dashboard, then
+`claude mcp add --transport http blipfer-local http://localhost:3010/api/mcp --header "Authorization: Bearer blp_…"`.
+
+### CSV import and export
+
+Account menu → **Export to CSV** / **Import from CSV** (also "import them from a spreadsheet" in
+the empty list). Both run in the browser on top of the REST API: no endpoint of their own.
+
+- **Export:** the search on screen or every search (adds a "Job search" column), archived ones
+  included. Columns: Company, Position, Status, Applied (`YYYY-MM-DD`), Link, Summary, Notes,
+  Favorite, Archived, Interviews (text, one per line). UTF-8 with a BOM and CRLF, for Excel; cells
+  that start with `=` `+` `-` `@` get a `'` so they don't run as formulas.
+- **Import:** `,` `;` or tab separated; column names are matched loosely ("Employer", "Job title",
+  "Stage", "Date applied", "Job URL"…; see `HEADER_ALIASES` in
+  `packages/shared/src/applications/csv.ts`). Every row is shown for review and editing first:
+  values Blipfer had to guess or change are amber with the reason, rows it can't send are red.
+  Rows already in Blipfer (same link, or same company and position without a link) start
+  unticked. Each ticked row is a `POST /application` in the current search, without an id, so a
+  re-import never overwrites anything. Interviews aren't imported. Up to 1000 rows per file.
+- **Extension** (settings menu → **Import from CSV** / **Export to CSV**, with an account and in
+  "Device only" mode): same file format and reading, with a basic preview: rows are ticked or
+  unticked, not edited, and rows that can't be saved can't be ticked. Export is what the
+  extension shows (the current search, or this device). Each row gets a client UUID when the
+  file is read (a retry resends the same one); device-only rows are saved one at a time
+  (`chrome.storage` rewrites the whole list). In the toolbar popup, Import opens the side panel
+  first, since a file dialog can close the popup. Code:
+  `apps/apply-radar-extension/src/components/csv/csv-tools.tsx`.
+
+### Sharing the radar
+
+Dashboard → **Share** (or the job-search menu): a picture of the search on screen, current or past,
+to download (1:1, 4:5, 16:9 or the 1.91:1 link preview, light or dark), and a public link to post on
+LinkedIn, X or Threads.
+
+- **Drawn on the server** (`apps/api/src/share/`): `share-card.ts` builds an SVG and `resvg` turns it
+  into a PNG with the bundled Roboto font (`src/share/fonts`, copied to `dist` by `nest-cli.json`;
+  the Docker image has no system fonts). The radar math is a copy of
+  `apps/web/src/components/radar/` (`radar-layout.ts`): change both together. The dialog's preview
+  and the downloads come from `GET /api/job-search/:id/share/image` (live data, nothing stored).
+- **What a link shows** (`share-snapshot.ts`): counts, each blip's status and age, plus a typed
+  display name and the offer's company only if the user adds them. No other names, positions,
+  links, notes, interviews or ids; the snapshot is stored with the link (`job_search_shares`), so
+  a link never changes. Sharing again reuses the newest link unless what the picture is made of
+  changed (a fingerprint of the applications' ids, statuses, dates and the options); then it makes a
+  new link, and older links keep working. **Stop sharing** sets `revoked_at` on all of the search's links.
+- **Public pages:** `/r/<code>` (HTML with `og:` and `twitter:` tags, no scripts) and
+  `/r/<code>/image.png` (1200×630, cached 5 minutes in memory and by `Cache-Control`). They're outside
+  the `/api` prefix (`app.setup.ts`) because `robots.txt` blocks `/api/` and preview bots obey it;
+  Firebase Hosting forwards `/r/**` to Cloud Run. `noindex` comes from a meta tag and
+  `X-Robots-Tag`, not `robots.txt`. Rate limited per visitor (`public-rate-limit.guard.ts`).
+- **`PUBLIC_WEB_URL`** (e.g. `https://blipfer.web.app`) is where links point: previews need absolute
+  URLs, and the API is reached under two hosts. Required in production (sharing answers 503
+  without it); locally it defaults to `http://localhost:<PORT>`, where the API serves `/r/` itself.
+- **Checking a preview:** after a deploy, paste a link into LinkedIn's
+  [Post Inspector](https://www.linkedin.com/post-inspector/); it also refreshes LinkedIn's cache.
 
 ### Extension: store build
 

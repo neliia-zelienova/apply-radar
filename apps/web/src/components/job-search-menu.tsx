@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Check, ChevronDown, History, Loader2, Rocket } from "lucide-react";
+import { Check, ChevronDown, History, Loader2, Rocket, Share2 } from "lucide-react";
 import { ApiError, JobSearchOutcome, type JobSearch } from "@apply-radar/shared";
 import {
   Button,
@@ -33,6 +33,7 @@ export const JobSearchMenu = ({
   onView,
   onOpen,
   onStart,
+  onShare,
 }: {
   current: JobSearch | null;
   past: JobSearch[];
@@ -42,6 +43,8 @@ export const JobSearchMenu = ({
   /** The menu opened (refresh the counts). */
   onOpen: () => void;
   onStart: (input: { name?: string; outcome?: JobSearchOutcome }) => Promise<unknown>;
+  /** Opens "Share your radar" for the search shown. */
+  onShare?: () => void;
 }) => {
   const [starting, setStarting] = useState(false);
   const shown = viewing ?? current;
@@ -91,6 +94,12 @@ export const JobSearchMenu = ({
             </>
           )}
           <div className="my-1 border-t border-gray-100 dark:border-white/10" />
+          {onShare && (
+            <DropdownMenuItem className={`${itemClass} items-center`} onSelect={onShare}>
+              <Share2 className="h-4 w-4" />
+              Share {viewing ? "this search's" : "your"} radar…
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             className={`${itemClass} items-center font-medium text-teal-700 dark:text-teal-300`}
             onSelect={() => setStarting(true)}
