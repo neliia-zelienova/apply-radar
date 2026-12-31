@@ -1,4 +1,4 @@
-_Last updated: 24 December 2026_
+_Last updated: 28 December 2026_
 
 Blipfer (formerly Apply Radar) is a small, free project for keeping track of job applications: a web app and a browser extension. This page explains what data it handles, why, and how you can delete it.
 
@@ -28,6 +28,14 @@ Blipfer (formerly Apply Radar) is a small, free project for keeping track of job
 - **Tokens:** Blipfer stores only a fingerprint (hash) of each token, with its name, access level, expiry date and roughly when it was last used. Revoke a token any time; agents using it stop working immediately.
 - **Your agent's AI service:** what the agent reads is sent to the AI service you use it with (for example Anthropic, for Claude Code), under that service's terms. Blipfer doesn't control what the agent does with it.
 - **Adding from a link:** when an agent adds a job from a link, the page is read the same way as **Add by link** above.
+
+## Sharing your radar
+
+- **Your choice:** nothing is public unless you press **Create public link** in **Share** on the dashboard. Downloading the picture shares nothing.
+- **What a link shows:** a picture of one job search: how long it ran, how many applications, interviews and offers, and each application's stage and age as a dot on the radar. It also shows a name you type, and the company of your offer, only if you choose to add them. Other company names, positions, links, summaries, notes and interviews are never included.
+- **Who can see it:** anyone with the link, including the sites you post it on (LinkedIn, X, Threads), which fetch the picture to show a preview. The page asks search engines not to index it.
+- **What is stored:** for each link, a copy of what the picture shows, made when you create the link, so it doesn't change later. Sharing again after your search changes makes a new link; older links keep showing their own picture.
+- **Stopping:** **Stop sharing** turns off every link of that search right away; they show "not found". Sites you posted on may keep their saved preview for a while. Links are deleted with the search, or with **Delete my data**.
 
 ## Cookies and browser storage
 

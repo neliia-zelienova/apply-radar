@@ -39,6 +39,7 @@ export const E2E_ENV = {
   REFRESH_COOKIE_NAME: 'ar_rt',
   REFRESH_CSRF_HEADER_NAME: 'x-ar-ext',
   REFRESH_CSRF_HEADER_VALUE: '1',
+  PUBLIC_WEB_URL: 'https://blipfer.test',
 };
 
 /** Points the app at the e2e database and sets every other variable it reads. */

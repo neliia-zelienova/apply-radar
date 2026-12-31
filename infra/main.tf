@@ -216,6 +216,16 @@ resource "google_cloud_run_v2_service" "app" {
         name  = "REFRESH_COOKIE_NAME"
         value = "__session"
       }
+
+      env {
+        name  = "PUBLIC_WEB_URL"
+        value = "https://blipfer.web.app"
+      }
+
+      env {
+        name  = "TRUSTED_PROXY_HOPS"
+        value = "2"
+      }
     }
 
   }

@@ -4,7 +4,12 @@ import {
   type JobPostingDraft,
 } from "../job-posting/job-posting";
 import type { PageSnapshot } from "../job-posting/page-snapshot";
-import type { Application, Interview } from "../types/application";
+import type {
+  Application,
+  Interview,
+  ReachedStatus,
+} from "../types/application";
+
 import type { AvatarSettings } from "../types/avatar";
 import type {
   ApiToken,
@@ -12,7 +17,15 @@ import type {
   ApiTokenScope,
   CreatedApiToken,
 } from "../types/api-token";
-import { JobSearchOutcome, type JobSearch, type JobSearchScope } from "../types/job-search";
+import {
+  JobSearchOutcome,
+  type JobSearch,
+  type JobSearchScope,
+} from "../types/job-search";
+import type { ShareFormat, ShareLink, ShareOptions } from "../types/share";
+
+/** Stages an application can get to (ReachedStatus). */
+const REACHED_STATUSES: readonly string[] = ["PENDING", "INTERVIEW", "OFFERED"];
 
 /**
  * Framework-free client for the Blipfer API, shared by the extension and
@@ -53,7 +66,9 @@ export class ApiError extends Error {
       if (Array.isArray(message)) return message.join(", ");
       if (typeof message === "string") return message;
     }
-    return status === 0 ? "Can't reach the server" : `Request failed (${status})`;
+    return status === 0
+      ? "Can't reach the server"
+      : `Request failed (${status})`;
   }
 }
 
@@ -96,7 +111,9 @@ export const createApiClient = (options: ApiClientOptions) => {
         credentials: "include",
         headers: {
           "x-ar-ext": "1",
-          ...(init.body !== undefined && { "Content-Type": "application/json" }),
+          ...(init.body !== undefined && {
+            "Content-Type": "application/json",
+          }),
           ...(token && { Authorization: `Bearer ${token}` }),
         },
         body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
@@ -126,7 +143,8 @@ export const createApiClient = (options: ApiClientOptions) => {
   const refresh = (): Promise<string> => {
     refreshing ??= (async () => {
       const response = await send("/auth/refresh", { method: "POST" });
-      const body = (await parse(response)) as { access_token?: string } | undefined;
+      const body = (await parse(response)) as
+        { access_token?: string } | undefined;
       if (!response.ok || !body?.access_token) {
         const hadSession = !!(await options.tokens.get());
         await options.tokens.set(null);
@@ -141,11 +159,11 @@ export const createApiClient = (options: ApiClientOptions) => {
     return refreshing;
   };
 
-  /** Authenticated JSON request with one refresh-and-retry on 401. */
-  const request = async <T>(
+  /** Authenticated request with one refresh-and-retry on 401; throws ApiError unless ok. */
+  const authed = async (
     path: string,
     init: { method?: string; body?: unknown } = {},
-  ): Promise<T> => {
+  ): Promise<Response> => {
     let response = await send(path, init, await options.tokens.get());
 
     if (response.status === 401) {
@@ -158,10 +176,16 @@ export const createApiClient = (options: ApiClientOptions) => {
       response = await send(path, init, token);
     }
 
-    const body = await parse(response);
-    if (!response.ok) throw new ApiError(response.status, body);
-    return body as T;
+    if (!response.ok)
+      throw new ApiError(response.status, await parse(response));
+    return response;
   };
+
+  /** Authenticated JSON request. */
+  const request = async <T>(
+    path: string,
+    init: { method?: string; body?: unknown } = {},
+  ): Promise<T> => (await parse(await authed(path, init))) as T;
 
   type ListPage = {
     data: Array<{ application: unknown }>;
@@ -190,7 +214,8 @@ export const createApiClient = (options: ApiClientOptions) => {
         method: "POST",
         body: { idToken },
       });
-      const body = (await parse(response)) as { access_token?: string } | undefined;
+      const body = (await parse(response)) as
+        { access_token?: string } | undefined;
       if (!response.ok || !body?.access_token) {
         throw new ApiError(response.status, body);
       }
@@ -215,7 +240,9 @@ export const createApiClient = (options: ApiClientOptions) => {
        * The user's applications (active and archived), with interviews: those of
        * the current job search by default, of every search ("all"), or of one.
        */
-      async list(jobSearch: JobSearchScope = "current"): Promise<Application[]> {
+      async list(
+        jobSearch: JobSearchScope = "current",
+      ): Promise<Application[]> {
         const [active, archived] = await Promise.all([
           listPages(false, jobSearch),
           listPages(true, jobSearch),
@@ -224,7 +251,10 @@ export const createApiClient = (options: ApiClientOptions) => {
       },
       async create(input: ApplicationInput): Promise<Application> {
         return fromApiApplication(
-          await request("/application", { method: "POST", body: toApiInput(input) }),
+          await request("/application", {
+            method: "POST",
+            body: toApiInput(input),
+          }),
         );
       },
       async update(id: string, input: ApplicationInput): Promise<Application> {
@@ -250,10 +280,13 @@ export const createApiClient = (options: ApiClientOptions) => {
         title: string;
         text: string;
       }): Promise<JobPostingDraft | null> {
-        const body = await request<{ result: unknown }>("/application/parse-page", {
-          method: "POST",
-          body: page,
-        });
+        const body = await request<{ result: unknown }>(
+          "/application/parse-page",
+          {
+            method: "POST",
+            body: page,
+          },
+        );
         return toJobPostingDraft(body?.result);
       },
 
@@ -263,12 +296,20 @@ export const createApiClient = (options: ApiClientOptions) => {
        * (sign-in wall, bot protection, not a web page, ...).
        */
       async fetchPage(url: string): Promise<PageSnapshot> {
-        const body = await request<{ snapshot: unknown }>("/application/fetch-page", {
-          method: "POST",
-          body: { url },
-        });
+        const body = await request<{ snapshot: unknown }>(
+          "/application/fetch-page",
+          {
+            method: "POST",
+            body: { url },
+          },
+        );
         const snapshot = toPageSnapshot(body?.snapshot);
-        if (!snapshot) throw new ApiError(502, body, "The server returned an unreadable page.");
+        if (!snapshot)
+          throw new ApiError(
+            502,
+            body,
+            "The server returned an unreadable page.",
+          );
         return snapshot;
       },
     },
@@ -280,19 +321,24 @@ export const createApiClient = (options: ApiClientOptions) => {
     users: {
       /** Saved avatar settings, or null if the user hasn't picked one yet. */
       async getAvatar(): Promise<AvatarSettings | null> {
-        const body = await request<{ avatar: AvatarSettings | null }>("/users/me");
+        const body = await request<{ avatar: AvatarSettings | null }>(
+          "/users/me",
+        );
         return body?.avatar ?? null;
       },
       async setAvatar(avatar: AvatarSettings): Promise<AvatarSettings> {
-        const body = await request<{ avatar: AvatarSettings }>("/users/me/avatar", {
-          method: "PUT",
-          body: {
-            source: avatar.source,
-            icon: avatar.icon,
-            color: avatar.color,
-            background: avatar.background,
+        const body = await request<{ avatar: AvatarSettings }>(
+          "/users/me/avatar",
+          {
+            method: "PUT",
+            body: {
+              source: avatar.source,
+              icon: avatar.icon,
+              color: avatar.color,
+              background: avatar.background,
+            },
           },
-        });
+        );
         return body.avatar;
       },
     },
@@ -311,18 +357,31 @@ export const createApiClient = (options: ApiClientOptions) => {
         scope: ApiTokenScope;
         expiresInDays?: ApiTokenLifetimeDays | null;
       }): Promise<CreatedApiToken> {
-        const body = await request<Record<string, unknown>>("/users/me/tokens", {
-          method: "POST",
-          body: { name: input.name, scope: input.scope, expiresInDays: input.expiresInDays ?? null },
-        });
+        const body = await request<Record<string, unknown>>(
+          "/users/me/tokens",
+          {
+            method: "POST",
+            body: {
+              name: input.name,
+              scope: input.scope,
+              expiresInDays: input.expiresInDays ?? null,
+            },
+          },
+        );
         const token = toApiToken(body);
         if (typeof body.token !== "string") {
-          throw new ApiError(502, body, "The server didn't return the new token.");
+          throw new ApiError(
+            502,
+            body,
+            "The server didn't return the new token.",
+          );
         }
         return { ...token, token: body.token };
       },
       async revoke(id: string): Promise<void> {
-        await request(`/users/me/tokens/${encodeURIComponent(id)}`, { method: "DELETE" });
+        await request(`/users/me/tokens/${encodeURIComponent(id)}`, {
+          method: "DELETE",
+        });
       },
     },
 
@@ -337,7 +396,10 @@ export const createApiClient = (options: ApiClientOptions) => {
         input: { name?: string; outcome?: JobSearchOutcome } = {},
       ): Promise<JobSearch> {
         return fromApiJobSearch(
-          await request("/job-search", { method: "POST", body: compact(input) }),
+          await request("/job-search", {
+            method: "POST",
+            body: compact(input),
+          }),
         );
       },
       /** Renames a search, or sets how it ended. */
@@ -346,10 +408,84 @@ export const createApiClient = (options: ApiClientOptions) => {
         input: { name?: string; outcome?: JobSearchOutcome },
       ): Promise<JobSearch> {
         return fromApiJobSearch(
-          await request(`/job-search/${id}`, { method: "PATCH", body: compact(input) }),
+          await request(`/job-search/${id}`, {
+            method: "PATCH",
+            body: compact(input),
+          }),
         );
       },
     },
+
+    /** Sharing a search's radar as a picture and a public link. */
+    shares: {
+      /** The search's newest working link, or null. */
+      async current(jobSearchId: string): Promise<ShareLink | null> {
+        const body = await request<{ share: unknown }>(
+          `/job-search/${encodeURIComponent(jobSearchId)}/share`,
+        );
+        return body?.share ? toShareLink(body.share) : null;
+      },
+      /** Makes the link public (or returns the existing one if nothing changed). */
+      async create(
+        jobSearchId: string,
+        input: ShareOptions,
+      ): Promise<ShareLink> {
+        return toShareLink(
+          await request(
+            `/job-search/${encodeURIComponent(jobSearchId)}/share`,
+            {
+              method: "POST",
+              body: compact({
+                ...input,
+                displayName: input.displayName?.trim() || undefined,
+              }),
+            },
+          ),
+        );
+      },
+      /** Stops every link of the search. */
+      async stop(jobSearchId: string): Promise<void> {
+        await request(`/job-search/${encodeURIComponent(jobSearchId)}/share`, {
+          method: "DELETE",
+        });
+      },
+      /** The picture of the search as it is now (PNG), to preview or download. Shares nothing. */
+      async image(
+        jobSearchId: string,
+        input: ShareOptions & { format: ShareFormat },
+      ): Promise<Blob> {
+        const query = new URLSearchParams({
+          format: input.format,
+          theme: input.theme,
+        });
+        const name = input.displayName?.trim();
+        if (name) query.set("displayName", name);
+        if (input.showOfferCompany) query.set("showOfferCompany", "true");
+        const response = await authed(
+          `/job-search/${encodeURIComponent(jobSearchId)}/share/image?${query}`,
+        );
+        return response.blob();
+      },
+    },
+  };
+};
+
+const toShareLink = (raw: unknown): ShareLink => {
+  const r = (raw ?? {}) as Raw;
+  const url = str(r.url);
+  if (!url || !str(r.code))
+    throw new ApiError(502, raw, "The server returned an unreadable link.");
+  return {
+    code: String(r.code),
+    url,
+    imageUrl: str(r.imageUrl) ?? "",
+    createdAt: isoString(r.createdAt),
+    text: str(r.text) ?? "",
+    theme: r.theme === "dark" ? "dark" : "light",
+    displayName: str(r.displayName) ?? null,
+    offerCompany: str(r.offerCompany) ?? null,
+    reused: r.reused === true,
+    upToDate: r.upToDate !== false,
   };
 };
 
@@ -380,7 +516,9 @@ const toPageSnapshot = (raw: unknown): PageSnapshot | null => {
   const r = raw as Raw;
   const url = str(r.url);
   if (!url) return null;
-  const meta = (typeof r.meta === "object" && r.meta !== null ? r.meta : {}) as Raw;
+  const meta = (
+    typeof r.meta === "object" && r.meta !== null ? r.meta : {}
+  ) as Raw;
   return {
     url,
     canonicalUrl: str(r.canonicalUrl) || undefined,
@@ -390,7 +528,9 @@ const toPageSnapshot = (raw: unknown): PageSnapshot | null => {
       siteName: str(meta.siteName),
       description: str(meta.description),
     }),
-    jsonLd: Array.isArray(r.jsonLd) ? r.jsonLd.filter((v): v is string => typeof v === "string") : [],
+    jsonLd: Array.isArray(r.jsonLd)
+      ? r.jsonLd.filter((v): v is string => typeof v === "string")
+      : [],
     text: str(r.text) ?? "",
   };
 };
@@ -425,7 +565,8 @@ export const fromApiJobSearch = (raw: unknown): JobSearch => {
     outcome: JOB_SEARCH_OUTCOMES.includes(r.outcome as string)
       ? (r.outcome as JobSearchOutcome)
       : null,
-    applicationCount: typeof r.applicationCount === "number" ? r.applicationCount : 0,
+    applicationCount:
+      typeof r.applicationCount === "number" ? r.applicationCount : 0,
   };
 };
 
@@ -465,7 +606,11 @@ export const fromApiApplication = (raw: unknown): Application => {
     favorite: r.favorite === true,
     createdAt: isoString(r.createdAt),
     updatedAt: isoString(r.updatedAt),
-    interviewCount: typeof r.interviewCount === "number" ? r.interviewCount : undefined,
+    interviewCount:
+      typeof r.interviewCount === "number" ? r.interviewCount : undefined,
+    reachedStatus: REACHED_STATUSES.includes(r.reachedStatus as string)
+      ? (r.reachedStatus as ReachedStatus)
+      : undefined,
     jobSearchId: str(r.jobSearchId),
     interviews: Array.isArray(r.interviews)
       ? r.interviews.map(fromApiInterview)

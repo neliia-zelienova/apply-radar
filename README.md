@@ -198,6 +198,34 @@ the empty list). Both run in the browser on top of the REST API: no endpoint of 
   first, since a file dialog can close the popup. Code:
   `apps/apply-radar-extension/src/components/csv/csv-tools.tsx`.
 
+### Sharing the radar
+
+Dashboard → **Share** (or the job-search menu): a picture of the search on screen, current or past,
+to download (1:1, 4:5, 16:9 or the 1.91:1 link preview, light or dark), and a public link to post on
+LinkedIn, X or Threads.
+
+- **Drawn on the server** (`apps/api/src/share/`): `share-card.ts` builds an SVG and `resvg` turns it
+  into a PNG with the bundled Roboto font (`src/share/fonts`, copied to `dist` by `nest-cli.json`;
+  the Docker image has no system fonts). The radar math is a copy of
+  `apps/web/src/components/radar/` (`radar-layout.ts`): change both together. The dialog's preview
+  and the downloads come from `GET /api/job-search/:id/share/image` (live data, nothing stored).
+- **What a link shows** (`share-snapshot.ts`): counts, each blip's status and age, plus a typed
+  display name and the offer's company only if the user adds them. No other names, positions,
+  links, notes, interviews or ids; the snapshot is stored with the link (`job_search_shares`), so
+  a link never changes. Sharing again reuses the newest link unless what the picture is made of
+  changed (a fingerprint of the applications' ids, statuses, dates and the options); then it makes a
+  new link, and older links keep working. **Stop sharing** sets `revoked_at` on all of the search's links.
+- **Public pages:** `/r/<code>` (HTML with `og:` and `twitter:` tags, no scripts) and
+  `/r/<code>/image.png` (1200×630, cached 5 minutes in memory and by `Cache-Control`). They're outside
+  the `/api` prefix (`app.setup.ts`) because `robots.txt` blocks `/api/` and preview bots obey it;
+  Firebase Hosting forwards `/r/**` to Cloud Run. `noindex` comes from a meta tag and
+  `X-Robots-Tag`, not `robots.txt`. Rate limited per visitor (`public-rate-limit.guard.ts`).
+- **`PUBLIC_WEB_URL`** (e.g. `https://blipfer.web.app`) is where links point: previews need absolute
+  URLs, and the API is reached under two hosts. Required in production (sharing answers 503
+  without it); locally it defaults to `http://localhost:<PORT>`, where the API serves `/r/` itself.
+- **Checking a preview:** after a deploy, paste a link into LinkedIn's
+  [Post Inspector](https://www.linkedin.com/post-inspector/); it also refreshes LinkedIn's cache.
+
 ### Extension: store build
 
 `public/manifest.json` lists no hosts. The build adds the two it needs to `host_permissions` in

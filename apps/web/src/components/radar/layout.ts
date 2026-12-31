@@ -5,7 +5,8 @@ import type { ScopeTick } from "./scope";
 
 /*
  * Where an application sits on the dashboard radar:
- * - distance from the center: its stage (ring band per status);
+ * - distance from the center: its stage (ring band per status; a rejected
+ *   application stays on the stage it got to, see radarRing);
  * - angle: days since you applied, clockwise from 12 o'clock.
  *
  * The time scale is a square root, so the last few weeks get most of the dial
@@ -18,7 +19,8 @@ const MAX_DAYS = 90;
 
 export const angleForDays = (days: number) =>
   START_ANGLE +
-  (END_ANGLE - START_ANGLE) * Math.sqrt(Math.min(Math.max(days, 0), MAX_DAYS) / MAX_DAYS);
+  (END_ANGLE - START_ANGLE) *
+    Math.sqrt(Math.min(Math.max(days, 0), MAX_DAYS) / MAX_DAYS);
 
 export const TIME_TICKS: ScopeTick[] = [
   { days: 0, label: "Today" },
@@ -42,6 +44,8 @@ const hash01 = (value: string) => {
 export interface LayoutItem {
   id: string;
   status: ApplicationStatus;
+  /** The ring, when not the status's own: a rejected application stays where it got to (radarRing). */
+  ring?: ApplicationStatus;
   daysAgo: number;
 }
 
@@ -71,14 +75,17 @@ export const layoutBlips = (
   items: readonly LayoutItem[],
   minGap = MIN_GAP,
 ): Map<string, BlipPosition> => {
-  const sorted = [...items].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const sorted = [...items].sort((a, b) =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+  );
   const points = sorted.map((item) => {
-    const [inner, outer] = STATUS_BAND[item.status];
+    const [inner, outer] = STATUS_BAND[item.ring ?? item.status];
     // Keep a little margin inside the band so dots don't touch the ring lines.
     const pad = (outer - inner) * 0.12;
     const lo = inner + pad;
     const hi = outer - pad;
-    const home = angleForDays(item.daysAgo) + (hash01(`${item.id}:a`) - 0.5) * 6;
+    const home =
+      angleForDays(item.daysAgo) + (hash01(`${item.id}:a`) - 0.5) * 6;
     const radius = lo + (hi - lo) * hash01(`${item.id}:r`);
     return { id: item.id, lo, hi, home, ...polarToPercent(home, radius) };
   });
@@ -151,14 +158,22 @@ export interface BlipGroup extends BlipPosition {
  * the scope; more when a bubble is involved) after spreading are merged into
  * one group, drawn as a "+N" bubble.
  */
-export const groupBlips = (blips: readonly PlacedBlip[], threshold: number): BlipGroup[] => {
+export const groupBlips = (
+  blips: readonly PlacedBlip[],
+  threshold: number,
+): BlipGroup[] => {
   let groups = [...blips]
     .sort((a, b) => a.angle - b.angle)
-    .map((blip) => ({ status: blip.status, ids: [blip.id], ...polarToPercent(blip.angle, blip.radius) }));
+    .map((blip) => ({
+      status: blip.status,
+      ids: [blip.id],
+      ...polarToPercent(blip.angle, blip.radius),
+    }));
 
   // A bubble is about twice a dot's size, so it needs more room around it.
   const needed = (a: { ids: string[] }, b: { ids: string[] }) =>
-    threshold * (1 + (a.ids.length > 1 ? 0.35 : 0) + (b.ids.length > 1 ? 0.35 : 0));
+    threshold *
+    (1 + (a.ids.length > 1 ? 0.35 : 0) + (b.ids.length > 1 ? 0.35 : 0));
 
   // Merge the most crowded same-status pair until every pair has its room;
   // a merged group sits at the middle of its members.
@@ -168,7 +183,10 @@ export const groupBlips = (blips: readonly PlacedBlip[], threshold: number): Bli
     for (let i = 0; i < groups.length; i++) {
       for (let j = i + 1; j < groups.length; j++) {
         if (groups[i].status !== groups[j].status) continue;
-        const d = Math.hypot(groups[i].left - groups[j].left, groups[i].top - groups[j].top);
+        const d = Math.hypot(
+          groups[i].left - groups[j].left,
+          groups[i].top - groups[j].top,
+        );
         const ratio = d / needed(groups[i], groups[j]);
         if (ratio < bestRatio) {
           bestRatio = ratio;
@@ -186,7 +204,9 @@ export const groupBlips = (blips: readonly PlacedBlip[], threshold: number): Bli
       left: (a.left * na + b.left * nb) / (na + nb),
       top: (a.top * na + b.top * nb) / (na + nb),
     };
-    groups = groups.filter((_, k) => k !== best![0] && k !== best![1]).concat(merged);
+    groups = groups
+      .filter((_, k) => k !== best![0] && k !== best![1])
+      .concat(merged);
   }
 
   return groups.map(({ left, top, ids, status }) => {

@@ -27,7 +27,10 @@ type Page<T> = {
     hasPrev: boolean;
   };
 };
-type ListRow = { applicationId: string; application: Application };
+type ListRow = {
+  applicationId: string;
+  application: Application & { reachedStatus?: string };
+};
 
 describe('Applications API (e2e)', () => {
   let e2e: E2eApp;
@@ -386,6 +389,54 @@ describe('Applications API (e2e)', () => {
         .set(ann)
         .expect(200);
       expect(await history(app.id)).toEqual([]);
+    });
+
+    it('reports the furthest stage reached, also after a rejection', async () => {
+      // Interview, then rejected.
+      const interviewed = await create(ann, { name: 'IKEA', url: '' });
+      await patch(interviewed.id, { status: 'INTERVIEW' });
+      const rejected = await patch(interviewed.id, { status: 'REJECTED' });
+      expect(rejected.body).toMatchObject({
+        status: 'REJECTED',
+        reachedStatus: 'INTERVIEW',
+      });
+      // Imported as Rejected with an interview saved: no Interview in its history.
+      await create(ann, {
+        name: 'Spotify',
+        status: 'REJECTED',
+        interviews: [
+          { name: 'Screening', scheduledAt: '2026-12-10T10:00:00Z' },
+        ],
+      });
+      // Rejected straight away.
+      await create(ann, { name: 'Klarna', status: 'REJECTED' });
+      await create(ann, { name: 'Zalando' });
+
+      const reached = Object.fromEntries(
+        (await list(ann)).data.map((row) => [
+          row.application.name,
+          row.application.reachedStatus,
+        ]),
+      );
+      expect(reached).toEqual({
+        IKEA: 'INTERVIEW',
+        Spotify: 'INTERVIEW',
+        Klarna: 'PENDING',
+        Zalando: 'PENDING',
+      });
+    });
+
+    it('remembers Interview for data older than the history', async () => {
+      const app = await create(ann, { name: 'Contoso', status: 'INTERVIEW' });
+      // As if created before the history table existed.
+      await e2e.prisma.applicationStatusChanges.deleteMany({
+        where: { applicationId: app.id },
+      });
+      const rejected = await patch(app.id, { status: 'REJECTED' });
+      expect(rejected.body).toMatchObject({
+        status: 'REJECTED',
+        reachedStatus: 'INTERVIEW',
+      });
     });
   });
 });

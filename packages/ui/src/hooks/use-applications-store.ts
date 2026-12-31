@@ -1,6 +1,14 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   filterAndSortApplications,
+  keepFurthestStage,
   type Application,
   type ApplicationQuery,
   type ApplicationsRepository,
@@ -73,11 +81,13 @@ export const useApplicationsStore = ({
     repositoryRef.current = repository;
     updateIdsRef.current = new Map();
   }, [repository]);
-  const isCurrent = (repo: ApplicationsRepository | null) => repositoryRef.current === repo;
+  const isCurrent = (repo: ApplicationsRepository | null) =>
+    repositoryRef.current === repo;
 
   const reload = useCallback(async () => {
     const loadId = ++loadIdRef.current;
-    const isLatest = () => isCurrent(repository) && loadIdRef.current === loadId;
+    const isLatest = () =>
+      isCurrent(repository) && loadIdRef.current === loadId;
     if (!repository) {
       setAll([]);
       setIsLoading(false);
@@ -110,7 +120,8 @@ export const useApplicationsStore = ({
         setAll((prev) => [...prev.filter((a) => a.id !== saved.id), saved]);
         return true;
       } catch (e) {
-        if (isCurrent(repository)) setError(`Couldn't add "${app.name}": ${messageOf(e)}`);
+        if (isCurrent(repository))
+          setError(`Couldn't add "${app.name}": ${messageOf(e)}`);
         return false;
       }
     },
@@ -121,17 +132,20 @@ export const useApplicationsStore = ({
     async (id: string, updater: (app: Application) => Application) => {
       const current = allRef.current.find((a) => a.id === id);
       if (!repository || !current) return false;
-      const next = updater(current);
+      // Moving to Rejected keeps the stage it got to (its radar ring) until the API answers.
+      const next = keepFurthestStage(current, updater(current));
       const updateId = ++nextUpdateIdRef.current;
       const updateIds = updateIdsRef.current;
       updateIds.set(id, updateId);
-      const isNewest = () => isCurrent(repository) && updateIds.get(id) === updateId;
+      const isNewest = () =>
+        isCurrent(repository) && updateIds.get(id) === updateId;
 
       setError(null);
       setAll((prev) => prev.map((a) => (a.id === id ? next : a)));
       try {
         const saved = await repository.update(next, current);
-        if (isNewest()) setAll((prev) => prev.map((a) => (a.id === id ? saved : a)));
+        if (isNewest())
+          setAll((prev) => prev.map((a) => (a.id === id ? saved : a)));
         return true;
       } catch (e) {
         if (isNewest()) {
@@ -147,7 +161,8 @@ export const useApplicationsStore = ({
   );
 
   const archiveApplication = useCallback(
-    (id: string) => updateApplication(id, (app) => ({ ...app, archived: true })),
+    (id: string) =>
+      updateApplication(id, (app) => ({ ...app, archived: true })),
     [updateApplication],
   );
 
@@ -173,7 +188,13 @@ export const useApplicationsStore = ({
 
   const { search, filterStatus, sortBy, sortOrder } = query;
   const applications = useMemo(
-    () => filterAndSortApplications(all, { search, filterStatus, sortBy, sortOrder }),
+    () =>
+      filterAndSortApplications(all, {
+        search,
+        filterStatus,
+        sortBy,
+        sortOrder,
+      }),
     [all, search, filterStatus, sortBy, sortOrder],
   );
 

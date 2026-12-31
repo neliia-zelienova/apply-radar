@@ -7,13 +7,13 @@ import {
   type CSSProperties,
   type RefObject,
 } from "react";
-import { CornerUpLeft, Plus, RefreshCw } from "lucide-react";
+import { CornerUpLeft, Plus, RefreshCw, Share2 } from "lucide-react";
 import {
   APPLICATION_STATUSES,
   CURRENT_JOB_SEARCH,
   createRemoteRepository,
   type ApplicationSortField,
-  type ApplicationStatus,
+  ApplicationStatus,
 } from "@apply-radar/shared";
 import {
   AppHeader,
@@ -40,6 +40,7 @@ import { ImportCsv, type ImportCsvHandle } from "./import-csv";
 import { BrandLink } from "./brand-link";
 import { GetExtensionButton } from "./get-extension-button";
 import { JobSearchMenu } from "./job-search-menu";
+import { ShareDialog } from "./share-dialog";
 import { searchTitle } from "../utils/job-search-labels";
 import { useJobSearches } from "../hooks/use-job-searches";
 import { useApiTokens } from "../hooks/use-api-tokens";
@@ -200,12 +201,15 @@ export const Dashboard = ({
   const apiTokens = useApiTokens();
   const [aiAgentsOpen, setAiAgentsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const importRef = useRef<ImportCsvHandle>(null);
   // The job search shown: null = the current one.
   const [viewingId, setViewingId] = useState<string | null>(null);
   const viewing = viewingId
     ? (jobSearches.searches.find((s) => s.id === viewingId) ?? null)
     : null;
+  // Share works on the search on screen, current or past.
+  const shareSearch = viewing ?? jobSearches.current;
   // "Add one here" in the empty list: a key while its form is open, else 0.
   const [addingFromEmpty, setAddingFromEmpty] = useState(0);
   // The current search the list belongs to. When it changes (a search started
@@ -382,6 +386,7 @@ export const Dashboard = ({
                 onView={(search) => viewSearch(search?.id ?? null)}
                 onOpen={() => void jobSearches.reload()}
                 onStart={startSearch}
+                onShare={shareSearch ? () => setShareOpen(true) : undefined}
               />
             </div>
             <div data-radar-avoid className="flex flex-wrap items-center gap-2">
@@ -399,6 +404,17 @@ export const Dashboard = ({
                 {/* Phones: icon only, so the buttons fit on one line. */}
                 <span className="max-sm:hidden">Refresh</span>
               </Button>
+              {shareSearch && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setShareOpen(true)}
+                  aria-label="Share your radar"
+                >
+                  <Share2 className="h-3.5 w-3.5" />
+                  <span className="max-sm:hidden">Share</span>
+                </Button>
+              )}
               {/* New applications go to the current search, so not while viewing a past one. */}
               {!viewing && (
                 <>
@@ -619,6 +635,14 @@ export const Dashboard = ({
       )}
 
       <AiAgentsDialog open={aiAgentsOpen} onOpenChange={setAiAgentsOpen} tokens={apiTokens} />
+      {shareSearch && (
+        <ShareDialog
+          open={shareOpen}
+          onOpenChange={setShareOpen}
+          search={shareSearch}
+          hasOffer={store.allApplications.some((app) => !app.archived && app.status === ApplicationStatus.OFFERED)}
+        />
+      )}
       <ExportCsvDialog
         open={exportOpen}
         onOpenChange={setExportOpen}
